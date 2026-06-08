@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/electron/main"
-import type { BrowserWindow, DesktopCapturerSource } from "electron"
+import type { DesktopCapturerSource } from "electron"
 import { app, desktopCapturer, screen, shell, systemPreferences } from "electron"
 import os from "os"
 import path from "path"
@@ -103,7 +103,26 @@ export const mainResponses: MainResponses = {
     [Main.FULL_SHOWS_LIST]: () => getAllShows(),
     // OUTPUT
     [Main.GET_SCREENS]: () => getScreens(),
-    [Main.GET_WINDOWS]: () => getScreens("window"),
+    [Main.GET_WINDOWS]: (_data, event) => getScreens("window", event?.sender),
+    [Main.NATIVE_WINDOW_CAPTURE]: async (data) => {
+        try {
+            const { OutputHelper } = require("../output/OutputHelper");
+            // data.windowId is now the outputId (e.g. "primary")
+            const win = OutputHelper.getOutput(data.windowId)?.window;
+            if (!win) return null;
+            
+            // Use Electron's built-in capturePage which correctly captures GPU layers!
+            const image = await win.webContents.capturePage();
+            if (image.isEmpty()) return null;
+            
+            // Resize and encode to JPEG for high performance streaming
+            // We return the raw Buffer to avoid base64 encoding/decoding overhead over IPC
+            return image.toJPEG(30);
+        } catch (err) {
+            console.error("CapturePage error:", err);
+            return null;
+        }
+    },
     [Main.GET_DISPLAYS]: () => screen.getAllDisplays(),
     [Main.OUTPUT]: (_, e) => (e.sender.id === getMainWindow()?.webContents.id ? "false" : "true"),
     // MEDIA
@@ -367,7 +386,7 @@ function getPermission(id: "camera" | "microphone" | "screen") {
     else systemPreferences.askForMediaAccess(id)
 }
 
-function getScreens(type: "window" | "screen" = "screen"): Promise<{ name: string; id: string }[]> {
+function getScreens(type: "window" | "screen" = "screen", requestWebContents?: any): Promise<{ name: string; id: string }[]> {
     return new Promise((resolve) => {
         desktopCapturer
             .getSources({ types: [type] })
@@ -384,18 +403,32 @@ function getScreens(type: "window" | "screen" = "screen"): Promise<{ name: strin
             })
     })
 
-    function addFreeShowWindows(screens: { name: string; id: string }[], sources: DesktopCapturerSource[]) {
-        const windows: BrowserWindow[] = []
+    function addFreeShowWindows(screens: { name: string; id: string; outputId?: string }[], sources: DesktopCapturerSource[]) {
         OutputHelper.getAllOutputs().forEach((output) => {
-            if (output.window) windows.push(output.window)
+            if (!output.window) return
+            const mediaId = output.window.getMediaSourceId()
+            
+            // Push OS window ID
+            if (!sources.find((a) => a.id === mediaId)) {
+                screens.push({ name: output.window.getTitle(), id: mediaId, outputId: output.id })
+            }
+            // Push WebContents ID for native internal clone
+            if (requestWebContents) {
+                try {
+                    const webContentsId = output.window.webContents.getMediaSourceId(requestWebContents)
+                    if (!sources.find((a) => a.id === webContentsId)) {
+                        screens.push({ name: output.window.getTitle() + " (WebContents)", id: webContentsId, outputId: output.id + "_webcontents" })
+                    }
+                } catch (e) {
+                    console.error("Failed to get webContents media ID", e)
+                }
+            }
         })
-        ;[mainWindow!, ...windows].forEach((window) => {
-            const mediaId = window?.getMediaSourceId()
-            const windowsAlreadyExists = sources.find((a) => a.id === mediaId)
-            if (windowsAlreadyExists) return
 
-            screens.push({ name: window?.getTitle(), id: mediaId })
-        })
+        const mainMediaId = mainWindow?.getMediaSourceId()
+        if (mainMediaId && !sources.find((a) => a.id === mainMediaId)) {
+            screens.push({ name: mainWindow?.getTitle() || "FreeShow", id: mainMediaId, outputId: "main" })
+        }
 
         return screens
     }

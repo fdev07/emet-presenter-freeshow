@@ -84,6 +84,7 @@ export enum Main {
     FULL_SHOWS_LIST = "FULL_SHOWS_LIST",
     GET_SCREENS = "GET_SCREENS",
     GET_WINDOWS = "GET_WINDOWS",
+    NATIVE_WINDOW_CAPTURE = "NATIVE_WINDOW_CAPTURE",
     GET_DISPLAYS = "GET_DISPLAYS",
     OUTPUT = "OUTPUT",
     DOES_MEDIA_EXIST = "DOES_MEDIA_EXIST",
@@ -203,6 +204,7 @@ export interface MainSendPayloads {
     // [Main.MEDIA_BASE64]: { id: string; path: string }[]
     [Main.READ_AUDIO_METADATA]: { filePath: string }
     [Main.CAPTURE_SLIDE]: { output: { [key: string]: Output }; resolution: Resolution }
+    [Main.NATIVE_WINDOW_CAPTURE]: { windowId: string }
     [Main.LIBREOFFICE_CONVERT]: { type: string }
     [Main.START_SLIDESHOW]: { path: string; program: string }
     [Main.PRESENTATION_CONTROL]: { action: string }
@@ -304,6 +306,7 @@ export interface MainReturnPayloads {
     [Main.FULL_SHOWS_LIST]: string[]
     [Main.GET_SCREENS]: Promise<{ name: string; id: string }[]>
     [Main.GET_WINDOWS]: Promise<{ name: string; id: string }[]>
+    [Main.NATIVE_WINDOW_CAPTURE]: Promise<Uint8Array | null>
     [Main.DOES_MEDIA_EXIST]: Promise<{ path: string; exists: boolean; creationTime?: number }>
     [Main.GET_THUMBNAIL]: Promise<{ output: string; input: string; size: number }>
     // [Main.PDF_TO_IMAGE]: Promise<string[]>

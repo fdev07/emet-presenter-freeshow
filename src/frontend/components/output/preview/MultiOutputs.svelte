@@ -2,7 +2,7 @@
     import { get } from "svelte/store"
     import { OUTPUT } from "../../../../types/Channels"
     import { send } from "../../../utils/request"
-    import { activePage, activeStyle, audioChannelsData, linkedOutputs, outputs, selected, settingsTab, styles, templates, toggleOutputEnabled, showsCache, media, videosTime, videosData } from "../../../stores"
+    import { activePage, activeStyle, audioChannelsData, linkedOutputs, outputs, playerVideos, selected, settingsTab, styles, templates, toggleOutputEnabled, showsCache, media, videosTime, videosData } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { openDrawer } from "../../edit/scripts/edit"
     import Icon from "../../helpers/Icon.svelte"
@@ -66,27 +66,43 @@
         // Register the link
         linkedOutputs.set({ ...current, [childId]: parentId })
 
-        // ── True Clone Logic (WebRTC Screen Capture) ──
+        // Apply initial linked state
+        applyLinkedState(parentId, childId)
+    }
+
+    // ── NATIVE CLONE / WEBRTC CLONE ──
+    function isYouTubePlayer(outputId: string): boolean {
+        const bg = get(outputs)[outputId]?.out?.background
+        if (!bg || bg.type !== "player") return false
+        return get(playerVideos)[bg.id]?.type === "youtube" || get(playerVideos)[bg.id]?.type === "vimeo"
+    }
+
+    function applyLinkedState(parentId: string, childId: string, sourceMediaId?: string) {
         const currentOutputs = get(outputs)
         const parentOutput = currentOutputs[parentId]
         if (!parentOutput) return
 
+        const useNativeMacCapture = isYouTubePlayer(parentId) && navigator.userAgent.includes("Mac")
+
         import("../../../IPC/main").then(({ requestMain }) => {
             import("../../../../types/IPC/Main").then(({ Main }) => {
                 requestMain(Main.GET_WINDOWS).then((windows) => {
-                    const parentName = parentOutput.name || "Output"
-                    const parentWindow = windows.find((w: any) => w.name === parentName)
-                    
+                    // Normal window ID for local media (WebRTC)
+                    const parentWindow = windows.find((w: any) => w.outputId === parentId)
+                    // WebContents ID for YouTube (WebRTC internal Chrome compositor)
+                    const parentWebContents = windows.find((w: any) => w.outputId === parentId + "_webcontents")
+
                     if (parentWindow) {
                         clearSlideOutput(childId)
                         setOutput("overlays", null, false, childId, true)
-                        
+
                         outputs.update((a) => {
                             if (a[childId]) {
                                 a[childId].out = {
                                     background: {
-                                        id: parentWindow.id,
+                                        id: (useNativeMacCapture && parentWebContents) ? parentWebContents.id : parentWindow.id,
                                         type: "screen",
+                                        cloneSourceId: sourceMediaId,
                                         muted: true,
                                         loop: false,
                                         ignoreLayer: true
@@ -96,10 +112,35 @@
                             return a
                         })
                     } else {
-                        console.error("Could not find parent window ID for clone", parentName)
+                        console.error("Could not find parent window ID for clone", parentId)
                     }
                 })
             })
+        })
+    }
+
+    // ── REACTIVE: auto-propagate when parent's background changes ──
+    // When the parent output changes its background (e.g. user drags new YT video),
+    // the child should automatically mirror it using the native capture if needed.
+    $: {
+        const linked = $linkedOutputs
+        const allOutputs = $outputs
+        Object.entries(linked).forEach(([childId, parentId]) => {
+            const parentBg = allOutputs[parentId]?.out?.background
+            const childBg = allOutputs[childId]?.out?.background
+
+            if (!parentBg) return
+
+            const isYT = parentBg.type === "player" && ($playerVideos[parentBg.id]?.type === "youtube" || $playerVideos[parentBg.id]?.type === "vimeo")
+            const useNativeMacCapture = isYT && navigator.userAgent.includes("Mac")
+            // We use standard "screen" WebRTC type, but we'll feed it the webcontents ID later
+            const expectedType = "screen"
+            
+            // We need to re-apply if the type is wrong OR if the parent's media changed
+            // We'll use childBg.cloneSourceId to track the parent's current media ID
+            if (childBg?.type !== expectedType || childBg?.cloneSourceId !== parentBg.id) {
+                applyLinkedState(parentId, childId, parentBg.id)
+            }
         })
     }
 
@@ -277,7 +318,7 @@
     const SLIDE_DROP_IDS = new Set(["slide", "media", "player", "show"])
     let dragOverOutputId: string | null = null
     function isDroppable(outputId: string) {
-        return !$outputs[outputId]?.stageOutput
+        return !$outputs[outputId]?.stageOutput && $linkedOutputs[outputId] === undefined
     }
     function handleDragOver(e: DragEvent, outputId: string) {
         if (!SLIDE_DROP_IDS.has($selected.id || "") || !isDroppable(outputId)) return
@@ -353,9 +394,10 @@
 
                 setOutput("background", { path: showId, type: showType, loop, muted, startAt: 0, ...currentMediaStyle, ignoreLayer: videoType === "foreground" }, false, outputId)
             } else if (showType === "player") {
-                const videoRid = showItem.data?.id || showId
+                // showId IS the rid (internal UID) - that's what playerVideos is keyed by
+                // showItem.data?.id would be the raw YouTube/Vimeo ID which is WRONG
                 clearSlideOutput(outputId)
-                setOutput("background", { id: videoRid, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true }, false, outputId)
+                setOutput("background", { id: showId, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true }, false, outputId)
             } else if (showType === "overlay") {
                 setOutput("overlays", showId, false, outputId, true)
             } else if (showType === "pdf") {
@@ -436,6 +478,9 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
                     </button>
 
                     <!-- LINK / CLONE BUTTON -->
+                    {#if $linkedOutputs[output.id] !== undefined}
+                        <span style="background-color: #8b5cf6; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; margin-right: 6px; pointer-events: none;">Enlazado</span>
+                    {/if}
                     <button
                         class="action-btn link-btn"
                         class:link-parent={linkSourceId === output.id}

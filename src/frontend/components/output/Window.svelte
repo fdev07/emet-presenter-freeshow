@@ -7,11 +7,8 @@
 
     let constraints: any = {
         video: {
-            // https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackSettings/cursor
-            // hiding the cursor is not yet supported
-            // cursor: "never",
             mandatory: {
-                chromeMediaSource: "desktop",
+                chromeMediaSource: (!id.startsWith("window:") && !id.startsWith("screen:")) ? "tab" : "desktop",
                 chromeMediaSourceId: id,
                 maxWidth: 1920,
                 maxHeight: 1080,
@@ -53,6 +50,6 @@
     }
 </script>
 
-<video bind:this={videoElem} class={$$props.class} style={$$props.style}>
+<video bind:this={videoElem} class={$$props.class} style={$$props.style} muted playsinline>
     <track kind="captions" />
 </video>

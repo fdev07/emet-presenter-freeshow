@@ -18,7 +18,7 @@
         "start:electron:dev": "npm-run-all -s build:electron:dev start:electron:script start:electron:run",
         "build:electron:dev": "tsc --p config/typescript/tsconfig.electron.json",
         "start:electron:script": "node scripts/electronDevPostBuild.js",
-        "start:electron:run": "electron .",
+        "start:electron:run": "electron . --remote-debugging-port=9222",
         "---PRODUCTION---": "",
         "prebuild": "cross-env NODE_ENV=production node scripts/preBuild.js",
         "build": "cross-env NODE_ENV=production npm-run-all -s build:frontend:prod build:servers:prod build:electron:prod",

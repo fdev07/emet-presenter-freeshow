@@ -183,7 +183,7 @@
             if (show.data?.timer) startFolderTimer(id, { type: "pdf", path: "" })
         } else if (type === "audio") AudioPlayer.start(id, { name: show.name })
         else if (type === "overlay") setOutput("overlays", show.id, false, "", true)
-        else if (type === "player") setOutput("background", { id, type: "player" })
+        else if (type === "player") setOutput("background", { id, type: "player" }) // id is already the rid (internal UID keying playerVideos store)
     }
 
     function rename(e: any) {

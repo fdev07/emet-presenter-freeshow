@@ -1,7 +1,7 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte"
     import { clearAudio } from "../../../audio/audioFading"
-    import { activeTimers, dictionary, isFadingOut, isTimelinePlaying, labelsDisabled, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction } from "../../../stores"
+    import { activeTimers, dictionary, isFadingOut, isTimelinePlaying, labelsDisabled, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction, linkedOutputs } from "../../../stores"
     import { presentationControllersKeysDisabled } from "../../../utils/shortcuts"
     import Icon from "../../helpers/Icon.svelte"
     import { getMediaLayerType } from "../../helpers/media"
@@ -67,19 +67,19 @@
 
     $: activeBgOutputs = Object.entries($outputs)
         .map(([id, out]) => ({ id, ...out }))
-        .filter((out) => out.enabled && out.active && !out.stageOutput && out.out?.background)
+        .filter((out) => out.enabled && out.active && !out.stageOutput && out.out?.background && !$linkedOutputs[out.id])
 
     $: activeSlideOutputs = Object.entries($outputs)
         .map(([id, out]) => ({ id, ...out }))
-        .filter((out) => out.enabled && out.active && !out.stageOutput && out.out?.slide)
+        .filter((out) => out.enabled && out.active && !out.stageOutput && out.out?.slide && !$linkedOutputs[out.id])
 
     $: activeOverlayOutputs = Object.entries($outputs)
         .map(([id, out]) => ({ id, ...out }))
-        .filter((out) => out.enabled && out.active && !out.stageOutput && (out.out?.overlays?.length || out.out?.effects?.length))
+        .filter((out) => out.enabled && out.active && !out.stageOutput && (out.out?.overlays?.length || out.out?.effects?.length) && !$linkedOutputs[out.id])
 
     $: activeTimerOutputs = Object.entries($outputs)
         .map(([id, out]) => ({ id, ...out }))
-        .filter((out) => out.enabled && out.active && !out.stageOutput && (out.out?.transition || $overlayTimers[out.id]))
+        .filter((out) => out.enabled && out.active && !out.stageOutput && (out.out?.transition || $overlayTimers[out.id]) && !$linkedOutputs[out.id])
 
     export let autoChange: any
     export let activeClear: any

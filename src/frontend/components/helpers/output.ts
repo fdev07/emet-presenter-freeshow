@@ -68,7 +68,10 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
 
     const bindings = data?.bindings || (data?.layout ? ref[data.index]?.data?.bindings || [] : [])
     const allOutputIds = bindings.length ? bindings : getActiveOutputs(get(outputs), true, false, true)
-    const outs = outputId ? [outputId] : allOutputIds
+    
+    // Filter out linked children if this is a broadcast update (no specific outputId provided)
+    const currentLinked = get(linkedOutputs) || {}
+    const outs = (outputId ? [outputId] : (allOutputIds || [])).filter(id => outputId || currentLinked[id] === undefined)
 
     // track usage (& set attributionString)
     if (type === "slide" && data?.id) {
@@ -191,14 +194,7 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
 
             a[id].out![type] = clone(outData)
 
-            // ── LINK/CLONE propagation: mirror this change to all children ──
-            const currentLinked = get(linkedOutputs)
-            for (const [childId, parentId] of Object.entries(currentLinked)) {
-                if (parentId === id && a[childId]) {
-                    if (!a[childId].out) a[childId].out = {}
-                    a[childId].out![type] = clone(outData)
-                }
-            }
+
 
             // save locked overlays
             if (type === "overlays") lockedOverlays.set(outData)

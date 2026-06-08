@@ -18,6 +18,7 @@
     import Camera from "../Camera.svelte"
     import OutputTransition from "../transitions/OutputTransition.svelte"
     import Window from "../Window.svelte"
+    import NativeWindow from "../NativeWindow.svelte"
     import Media from "./Media.svelte"
 
     export let outputId = ""
@@ -250,6 +251,10 @@
         <Media path={id} {data} {animationStyle} bind:video bind:videoData bind:videoTime {mirror} {mediaStyle} volume={videoVolumeProp} on:loaded on:ended={videoEnded} />
     {:else if type === "screen"}
         <Window {id} class="media" style="width: 100%;height: 100%;" on:loaded />
+    {:else if type === "native_screen"}
+        {#key data.cloneSourceId}
+            <NativeWindow {id} class="media" style="width: 100%;height: 100%;" on:loaded />
+        {/key}
     {:else if type === "ndi"}
         {#key id}
             <NdiStream screen={{ id, name: "" }} background {mirror} />

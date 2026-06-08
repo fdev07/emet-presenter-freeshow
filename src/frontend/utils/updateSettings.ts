@@ -98,6 +98,7 @@ import { setLanguage } from "./language"
 import { send } from "./request"
 
 export function updateSyncedSettings(data: any) {
+    console.log("updateSyncedSettings CALLED!", Object.keys(data || {}))
     if (!data || !Object.keys(data).length) return
 
     // pre v1.6.1 (triggers are now actions)
@@ -112,6 +113,7 @@ export function updateSyncedSettings(data: any) {
 }
 
 export function updateSettings(data: any) {
+    console.log("updateSettings CALLED!", Object.keys(data))
     // pre v0.8.2 (data contains SaveListSyncedSettings, but it gets overwritten and removed on first save)
 
     // pre v1.6.1 (equalizerConfig was not in audioEffects)
@@ -125,6 +127,7 @@ export function updateSettings(data: any) {
         else console.info("RECEIVED UNKNOWN SETTINGS KEY:", key)
     })
 
+    console.log("isMainWindow?", isMainWindow())
     if (!isMainWindow()) return
 
     // output
@@ -170,6 +173,7 @@ export function updateSettings(data: any) {
 
     loaded.set(true)
 
+    console.log("SENDING LOADED!")
     window.api.send("LOADED")
 }
 
@@ -279,8 +283,7 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     },
     lockedOverlays: (v: any) => {
         // only get locked overlays
-        v = v.filter((id) => get(overlays)[id]?.locked === true)
-
+        v = (v || []).filter((id) => get(overlays)[id]?.locked === true)
         lockedOverlays.set(v)
 
         // start overlays

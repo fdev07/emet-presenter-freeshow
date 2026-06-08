@@ -43,7 +43,7 @@ export function mainWindowInitialize() {
 
 export function openDevTools(window: BrowserWindow) {
     console.info('Opening DevTools... ("[ERROR:CONSOLE] Request Autofill" can be ignored)')
-    window.webContents.openDevTools()
+    window.webContents.openDevTools({ mode: 'detach' })
     // ERROR:CONSOLE(1)] "Request Autofill.enable failed. - can be ignored:
     // https://github.com/electron/electron/issues/41614
 }
