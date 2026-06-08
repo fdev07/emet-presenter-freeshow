@@ -52,6 +52,16 @@
     }
     onDestroy(() => {
         if (updateInterval) clearInterval(updateInterval)
+        if (videoElem) {
+            videoElem.pause()
+            videoElem.src = ""
+            videoElem.load()
+        }
+        if (videoBlurElem) {
+            videoBlurElem.pause()
+            videoBlurElem.src = ""
+            videoBlurElem.load()
+        }
     })
 
     // LOAD MEDIA ITEM

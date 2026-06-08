@@ -3,14 +3,13 @@
     import { OUTPUT } from "../../../../types/Channels"
     import type { Output } from "../../../../types/Output"
     import type { MediaType, ShowType } from "../../../../types/Show"
-    import { activeFocus, activeShow, focusMode, outLocked, outputs, playerVideos, videosData, videosTime } from "../../../stores"
+    import { activeFocus, activeShow, focusMode, outLocked, playerVideos, videosData, videosTime } from "../../../stores"
     import { triggerClickOnEnterSpace } from "../../../utils/clickable"
     import { translateText } from "../../../utils/language"
     import { send } from "../../../utils/request"
     import Icon from "../../helpers/Icon.svelte"
     import { splitPath } from "../../helpers/get"
     import { getExtension, getMediaType } from "../../helpers/media"
-    import { getActiveOutputs } from "../../helpers/output"
     import FloatingInputs from "../../input/FloatingInputs.svelte"
     import Button from "../../inputs/Button.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
@@ -57,7 +56,7 @@
     $: outName = path && path.includes(".") && !path.includes("base64") ? splitPath(path).name : ""
     $: mediaName = outName ? outName.slice(0, outName.lastIndexOf(".")) : background?.name || ""
 
-    $: activeOutputIds = getActiveOutputs($outputs, true, true, true)
+    $: activeOutputIds = [outputId]
     const sendToOutput = () => {
         let dataValues: any = {}
         activeOutputIds.forEach((id) => {
@@ -79,7 +78,28 @@
         sendToOutput()
     }
 
+    function handleVolumeInput(e: Event) {
+        const target = e.target as HTMLInputElement
+        if (!target) return
+        videoData.volume = Number(target.value)
+        videoData.muted = videoData.volume === 0
+        sendToOutput()
+    }
+
     let changeValue = 0
+    let hoverVolume = false
+    let hoverVolumeTimeout: NodeJS.Timeout | null = null
+
+    function setHoverVolume(value: boolean) {
+        if (hoverVolumeTimeout) clearTimeout(hoverVolumeTimeout)
+        if (value) {
+            hoverVolume = true
+        } else {
+            hoverVolumeTimeout = setTimeout(() => {
+                hoverVolume = false
+            }, 300)
+        }
+    }
 </script>
 
 {#if background}
@@ -126,17 +146,36 @@
                     <Icon id="loop" white={!videoData.loop} size={1.3} />
                 </MaterialButton>
 
-                <MaterialButton
-                    title={videoData.muted === false ? "actions.mute" : "actions.unmute"}
-                    disabled={$outLocked}
-                    on:click={() => {
-                        if (videoData.muted === undefined) videoData.muted = true
-                        videoData.muted = !videoData.muted
-                        sendToOutput()
-                    }}
-                >
-                    <Icon id={videoData.muted === false ? "volume" : "muted"} white={videoData.muted !== false} size={1.3} />
-                </MaterialButton>
+                <div class="volume-container" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
+                    <MaterialButton
+                        title={videoData.muted === false ? "actions.mute" : "actions.unmute"}
+                        disabled={$outLocked}
+                        on:click={() => {
+                            if (videoData.muted === undefined) videoData.muted = true
+                            videoData.muted = !videoData.muted
+                            if (!videoData.muted && (videoData.volume === 0 || videoData.volume === undefined)) {
+                                videoData.volume = 80
+                            }
+                            sendToOutput()
+                        }}
+                    >
+                        <Icon id={videoData.muted || videoData.volume === 0 ? "muted" : "volume"} white={!(videoData.muted || videoData.volume === 0)} size={1.3} />
+                    </MaterialButton>
+                    {#if hoverVolume}
+                        <div class="volume-slider-wrapper big" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={videoData.volume !== undefined ? videoData.volume : 100}
+                                on:input={handleVolumeInput}
+                                class="volume-slider"
+                            />
+                            <span class="volume-text">{videoData.volume !== undefined ? videoData.volume : 100}%</span>
+                        </div>
+                    {/if}
+                </div>
             </FloatingInputs>
         {/if}
     {:else}
@@ -175,18 +214,37 @@
                 >
                     <Icon id="loop" white={!videoData.loop} size={1.2} />
                 </Button>
-                <Button
-                    center
-                    title={translateText(videoData.muted === false ? "actions.mute" : "actions.unmute")}
-                    disabled={$outLocked}
-                    on:click={() => {
-                        if (videoData.muted === undefined) videoData.muted = true
-                        videoData.muted = !videoData.muted
-                        sendToOutput()
-                    }}
-                >
-                    <Icon id={videoData.muted === false ? "volume" : "muted"} white={videoData.muted !== false} size={1.2} />
-                </Button>
+                <div class="volume-container" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
+                    <Button
+                        center
+                        title={translateText(videoData.muted === false ? "actions.mute" : "actions.unmute")}
+                        disabled={$outLocked}
+                        on:click={() => {
+                            if (videoData.muted === undefined) videoData.muted = true
+                            videoData.muted = !videoData.muted
+                            if (!videoData.muted && (videoData.volume === 0 || videoData.volume === undefined)) {
+                                videoData.volume = 80
+                            }
+                            sendToOutput()
+                        }}
+                    >
+                        <Icon id={videoData.muted || videoData.volume === 0 ? "muted" : "volume"} white={!(videoData.muted || videoData.volume === 0)} size={1.2} />
+                    </Button>
+                    {#if hoverVolume}
+                        <div class="volume-slider-wrapper" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={videoData.volume !== undefined ? videoData.volume : 100}
+                                on:input={handleVolumeInput}
+                                class="volume-slider"
+                            />
+                            <span class="volume-text">{videoData.volume !== undefined ? videoData.volume : 100}%</span>
+                        </div>
+                    {/if}
+                </div>
             </span>
         {/if}
     {/if}
@@ -217,5 +275,84 @@
     .name:focus {
         outline: 2px solid var(--secondary);
         outline-offset: 2px;
+    }
+
+    .volume-container {
+        display: flex;
+        align-items: center;
+        position: relative;
+    }
+    .volume-slider-wrapper {
+        display: flex;
+        align-items: center;
+        background: rgba(20, 20, 28, 0.85); /* premium glassmorphism */
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 20px;
+        padding: 4px 8px;
+        position: absolute;
+        right: 100%;
+        margin-right: 8px; /* cleaner gap */
+        z-index: 1000;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(255, 255, 255, 0.05);
+        animation: slideInLeft 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* Pseudo-element to bridge the hover gap */
+    .volume-slider-wrapper::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: -12px;
+        width: 12px;
+        background: transparent;
+    }
+    .volume-slider-wrapper.big {
+        padding: 6px 12px;
+    }
+    @keyframes slideInLeft {
+        from {
+            opacity: 0;
+            transform: translateX(10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+    .volume-slider {
+        -webkit-appearance: none;
+        width: 90px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 2px;
+        outline: none;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    .volume-slider:hover {
+        background: rgba(255, 255, 255, 0.25);
+    }
+    .volume-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--secondary);
+        box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
+        cursor: pointer;
+        transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .volume-slider::-webkit-slider-thumb:hover {
+        transform: scale(1.3);
+    }
+    .volume-text {
+        font-size: 0.75em;
+        color: var(--text);
+        margin-left: 6px;
+        min-width: 28px;
+        text-align: right;
     }
 </style>

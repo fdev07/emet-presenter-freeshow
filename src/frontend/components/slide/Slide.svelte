@@ -46,8 +46,9 @@
     export let centerPreview = false
 
     $: isLessons = show?.reference?.type === "lessons"
+    $: isPowerpoint = show?.origin === "powerpoint"
 
-    $: viewMode = isLessons ? "grid" : $slidesOptions.mode || "grid"
+    $: viewMode = isLessons || isPowerpoint ? "grid" : $slidesOptions.mode || "grid"
     $: background = layoutSlide.background ? show.media[layoutSlide.background] : slide?.settings?.backgroundImage ? { path: slide.settings.backgroundImage } : null
 
     let ghostBackground: Media | null = null

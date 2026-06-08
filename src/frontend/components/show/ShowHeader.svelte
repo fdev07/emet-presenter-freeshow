@@ -154,6 +154,15 @@
 
                     <p><T id="context.lockForChanges" /></p>
                 </MaterialButton>
+
+                {#if currentShow.origin === "powerpoint"}
+                    <div class="DIVIDER"></div>
+
+                    <MaterialButton title="actions.ppt_to_pdf_tip" on:click={() => sendMain(Main.LIBREOFFICE_CONVERT, { type: "powerpoint" })}>
+                        <Icon id="image" white />
+                        <p><T id="actions.ppt_to_pdf" /></p>
+                    </MaterialButton>
+                {/if}
             </div>
         {/if}
     </div>

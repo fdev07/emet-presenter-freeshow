@@ -31,7 +31,7 @@ export const isProd: boolean = process.env.NODE_ENV === "production" || !/[\\/]e
 if (!isProd) process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true"
 
 // development settings
-export const OUTPUT_CONSOLE = false
+export const OUTPUT_CONSOLE = true
 const RECORD_STARTUP_TIME = false
 
 // get os platform

@@ -1,22 +1,197 @@
 <script lang="ts">
-    import { activePage, activeStyle, audioChannelsData, outputs, selected, settingsTab, styles, templates, toggleOutputEnabled } from "../../../stores"
+    import { get } from "svelte/store"
+    import { OUTPUT } from "../../../../types/Channels"
+    import { send } from "../../../utils/request"
+    import { activePage, activeStyle, audioChannelsData, linkedOutputs, outputs, selected, settingsTab, styles, templates, toggleOutputEnabled, showsCache, media, videosTime, videosData } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { openDrawer } from "../../edit/scripts/edit"
     import Icon from "../../helpers/Icon.svelte"
     import T from "../../helpers/T.svelte"
     import { clone, keysToID, sortByName, sortObject } from "../../helpers/array"
-    import { defaultLayers, getOutputResolution, startStreaming, stopStreaming } from "../../helpers/output"
+    import { getMediaType, getExtension, getMediaLayerType, getMediaStyle } from "../../helpers/media"
+    import { defaultLayers, getOutputResolution, startStreaming, stopStreaming, setOutput } from "../../helpers/output"
     import { bindSlidesToOutput, getLayoutRef } from "../../helpers/show"
+    import { clearSlideOutput } from "../clear"
+    import { updateOut } from "../../helpers/showActions"
     import { _show } from "../../helpers/shows"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import PreviewOutput from "./PreviewOutput.svelte"
+
+    // ── SWAP STATE ──────────────────────────────────────────────────────────
+    let swapSourceId: string | null = null
+
+    // ── LINK STATE (clone/mirror) ────────────────────────────────────────────
+    // $linkedOutputs is the shared store: { childId → parentId }
+    // Propagation happens inside setOutput (output.ts) → zero lag, same frame.
+
+    let linkSourceId: string | null = null
+
+    function handleLinkClick(outputId: string) {
+        const current = get(linkedOutputs)
+
+        // If this output IS already a child → unlink it
+        if (current[outputId]) {
+            const { [outputId]: _, ...rest } = current
+            linkedOutputs.set(rest)
+            linkSourceId = null
+            
+            import("../clear").then(({ clearOutput }) => clearOutput(outputId))
+            return
+        }
+
+        // If we already selected this output as parent → cancel
+        if (linkSourceId === outputId) {
+            linkSourceId = null
+            return
+        }
+
+        // First click → mark as link source (the PARENT)
+        if (linkSourceId === null) {
+            linkSourceId = outputId
+            return
+        }
+
+        // Second click → outputId becomes the CHILD of linkSourceId
+        const parentId = linkSourceId
+        const childId  = outputId
+        linkSourceId   = null
+
+        // Guard: prevent cycles
+        let cursor: string | undefined = parentId
+        while (cursor) {
+            if (cursor === childId) return // cycle detected
+            cursor = current[cursor]
+        }
+
+        // Register the link
+        linkedOutputs.set({ ...current, [childId]: parentId })
+
+        // ── True Clone Logic (WebRTC Screen Capture) ──
+        const currentOutputs = get(outputs)
+        const parentOutput = currentOutputs[parentId]
+        if (!parentOutput) return
+
+        import("../../../IPC/main").then(({ requestMain }) => {
+            import("../../../../types/IPC/Main").then(({ Main }) => {
+                requestMain(Main.GET_WINDOWS).then((windows) => {
+                    const parentName = parentOutput.name || "Output"
+                    const parentWindow = windows.find((w: any) => w.name === parentName)
+                    
+                    if (parentWindow) {
+                        clearSlideOutput(childId)
+                        setOutput("overlays", null, false, childId, true)
+                        
+                        outputs.update((a) => {
+                            if (a[childId]) {
+                                a[childId].out = {
+                                    background: {
+                                        id: parentWindow.id,
+                                        type: "screen",
+                                        muted: true,
+                                        loop: false,
+                                        ignoreLayer: true
+                                    }
+                                }
+                            }
+                            return a
+                        })
+                    } else {
+                        console.error("Could not find parent window ID for clone", parentName)
+                    }
+                })
+            })
+        })
+    }
+
+    function handleSwapClick(outputId: string) {
+        if (swapSourceId === null) {
+            swapSourceId = outputId
+            return
+        }
+        if (swapSourceId === outputId) {
+            swapSourceId = null
+            return
+        }
+
+        const srcId = swapSourceId
+        const dstId = outputId
+        swapSourceId = null
+
+        const currentOutputs = get(outputs)
+        const srcOutput = currentOutputs[srcId]
+        const dstOutput = currentOutputs[dstId]
+        if (!srcOutput || !dstOutput) return
+
+        // ── Approach: swap the PHYSICAL WINDOW POSITIONS (Electron bounds) ──
+        // The videos keep playing in their own BrowserWindow.
+        // We just move each window to the other's screen position → zero reload, zero pause.
+
+        const srcBounds = srcOutput.bounds
+        const dstBounds = dstOutput.bounds
+        const srcScreen = srcOutput.screen ?? null
+        const dstScreen = dstOutput.screen ?? null
+
+        if (srcBounds && dstBounds) {
+            // Move windows to swapped positions via Electron IPC
+            send(OUTPUT, ["UPDATE_BOUNDS"], { id: srcId, bounds: dstBounds })
+            send(OUTPUT, ["UPDATE_BOUNDS"], { id: dstId, bounds: srcBounds })
+
+            // Keep the outputs store in sync (bounds + screen metadata)
+            outputs.update((a) => {
+                if (a[srcId]) {
+                    a[srcId].bounds = clone(dstBounds)
+                    a[srcId].screen = dstScreen
+                }
+                if (a[dstId]) {
+                    a[dstId].bounds = clone(srcBounds)
+                    a[dstId].screen = srcScreen
+                }
+                return a
+            })
+        } else {
+            // Fallback: no bounds known → classic content swap with runtime state preserved
+            const currentTimes = get(videosTime)
+            const srcTime = currentTimes[srcId] ?? 0
+            const dstTime = currentTimes[dstId] ?? 0
+
+            const vData = get(videosData)
+            const srcVData = vData[srcId] || {}
+            const dstVData = vData[dstId] || {}
+
+            outputs.update((a) => {
+                const srcOut = clone(a[srcId]?.out ?? {})
+                const dstOut = clone(a[dstId]?.out ?? {})
+
+                if (srcOut.background) {
+                    srcOut.background.startAt = srcTime
+                    if (srcVData.muted  !== undefined) srcOut.background.muted  = srcVData.muted
+                    if (srcVData.volume !== undefined) srcOut.background.volume = srcVData.volume
+                    if (srcVData.loop   !== undefined) srcOut.background.loop   = srcVData.loop
+                }
+                if (dstOut.background) {
+                    dstOut.background.startAt = dstTime
+                    if (dstVData.muted  !== undefined) dstOut.background.muted  = dstVData.muted
+                    if (dstVData.volume !== undefined) dstOut.background.volume = dstVData.volume
+                    if (dstVData.loop   !== undefined) dstOut.background.loop   = dstVData.loop
+                }
+
+                if (a[srcId]) a[srcId].out = dstOut
+                if (a[dstId]) a[dstId].out = srcOut
+                return a
+            })
+        }
+    }
 
     export let disableTransitions = false
 
     // export let resolution: Resolution
     $: outs = sortObject(sortByName(keysToID($outputs).filter((a) => a.enabled)), "stageOutput")
+
+    // ── Sync link map to Electron main process whenever it changes ──
+    // Removed: we now use WebRTC screen capture, so IPC propagation is not needed.
     // hide from preview if omre than one output is "enabled", and no non hidden output is "active"
     $: if (outs.length > 1 && !keysToID($outputs).filter((a) => outs.find(({ id }) => a.id === id) && !a.active && !a.hideFromPreview).length) outs = outs.filter((a) => !a.hideFromPreview)
+
 
     let fullscreen = false
     let fullscreenId = ""
@@ -99,7 +274,7 @@
     $: isScriptureOutput = slideId === "temp" || _show(slideId).get("reference")?.type === "scripture"
 
     // drag-and-drop: bind slide to output
-    const SLIDE_DROP_IDS = new Set(["slide"])
+    const SLIDE_DROP_IDS = new Set(["slide", "media", "player", "show"])
     let dragOverOutputId: string | null = null
     function isDroppable(outputId: string) {
         return !$outputs[outputId]?.stageOutput
@@ -120,11 +295,88 @@
         e.preventDefault()
         e.stopPropagation()
 
-        const ref = getLayoutRef()
-        const indexes: number[] = $selected.data.map(({ index }: { index: number }) => index).filter((i: number) => i !== undefined)
-        if (!indexes.length || !ref.length) return
+        if ($selected.id === "media") {
+            const file = $selected.data[0]
+            if (!file) return
 
-        bindSlidesToOutput(indexes, outputId)
+            let path = file.path
+            let type = file.type || getMediaType(getExtension(path))
+            const currentOutputStyle = $styles[$outputs[outputId]?.style || ""]
+            const currentMediaStyle = getMediaStyle($media[path], currentOutputStyle)
+            let videoType = getMediaLayerType(path, currentMediaStyle)
+            let loop = file.contentProvider || videoType === "foreground" ? false : true
+            let muted = videoType === "background" ? true : false
+
+            if (videoType === "foreground") {
+                clearSlideOutput(outputId)
+            }
+
+            setOutput("background", { path, type, loop, muted, startAt: 0, ...currentMediaStyle, ignoreLayer: videoType === "foreground" }, false, outputId)
+        } else if ($selected.id === "player") {
+            const videoRid = $selected.data[0]
+            if (!videoRid) return
+            clearSlideOutput(outputId)
+            setOutput("background", { id: videoRid, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true }, false, outputId)
+        } else if ($selected.id === "slide") {
+            const slideItem = $selected.data[0]
+            if (!slideItem) return
+            const { index, showId } = slideItem
+            const activeLayout = $showsCache[showId]?.settings?.activeLayout || ""
+            const slideRef = getLayoutRef(showId)
+
+            setOutput("slide", { id: showId, layout: activeLayout, index, line: 0 }, false, outputId)
+            updateOut(showId, index, slideRef, true, outputId)
+        } else if ($selected.id === "show") {
+            const showItem = $selected.data[0]
+            if (!showItem) return
+            const showId = showItem.id
+            const showType = showItem.type || "show"
+
+            if (showType === "show") {
+                const activeLayout = $showsCache[showId]?.settings?.activeLayout || ""
+                const slideRef = getLayoutRef(showId)
+                const firstEnabledIndex = slideRef.findIndex((a) => !a.data.disabled)
+                const idx = firstEnabledIndex >= 0 ? firstEnabledIndex : 0
+
+                setOutput("slide", { id: showId, layout: activeLayout, index: idx, line: 0 }, false, outputId)
+                updateOut(showId, idx, slideRef, true, outputId)
+            } else if (showType === "image" || showType === "video") {
+                const currentOutputStyle = $styles[$outputs[outputId]?.style || ""]
+                const currentMediaStyle = getMediaStyle($media[showId], currentOutputStyle)
+                let videoType = getMediaLayerType(showId, currentMediaStyle)
+                let loop = showItem.loop || videoType === "foreground" ? false : true
+                let muted = showItem.muted || videoType === "background" ? true : false
+
+                if (videoType === "foreground") {
+                    clearSlideOutput(outputId)
+                }
+
+                setOutput("background", { path: showId, type: showType, loop, muted, startAt: 0, ...currentMediaStyle, ignoreLayer: videoType === "foreground" }, false, outputId)
+            } else if (showType === "player") {
+                const videoRid = showItem.data?.id || showId
+                clearSlideOutput(outputId)
+                setOutput("background", { id: videoRid, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true }, false, outputId)
+            } else if (showType === "overlay") {
+                setOutput("overlays", showId, false, outputId, true)
+            } else if (showType === "pdf") {
+                import("pdfjs-dist").then(async ({ getDocument, GlobalWorkerOptions }) => {
+                    GlobalWorkerOptions.workerSrc = "./assets/pdf.worker.min.mjs"
+                    const loadingTask = getDocument(encodeFilePath(showId))
+                    const pdfDoc = await loadingTask.promise
+                    const pages = pdfDoc.numPages
+                    loadingTask.destroy()
+                    setOutput("slide", { type: "pdf", id: showId, page: 0, pages, name: showItem.name }, false, outputId)
+                }).catch(() => {
+                    setOutput("slide", { type: "pdf", id: showId, page: 0, pages: 1, name: showItem.name }, false, outputId)
+                })
+            } else if (showType === "audio") {
+                import("../../../audio/audioPlayer").then(({ AudioPlayer }) => {
+                    AudioPlayer.start(showId, { name: showItem.name })
+                })
+            } else if (showType === "camera" || showType === "screen" || showType === "ndi") {
+                setOutput("background", { id: showId, type: showType }, false, outputId)
+            }
+        }
     }
 </script>
 
@@ -163,6 +415,57 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
                     <MaterialButton style="padding: 2px 3px;min-height: 0;" on:click={() => (output.webrtcData?.streaming ? stopStreaming(output.id, true) : startStreaming(output.id))} title={output.webrtcData?.streaming ? "output.stop_streaming" : "output.start_streaming"}>
                         {translateText(output.webrtcData?.streaming ? "output.is_live" : "output.go_live")}
                     </MaterialButton>
+                </div>
+            {/if}
+
+            <!-- SWAP + LINK BUTTONS (bottom-right) -->
+            {#if !output.stageOutput && outs.length > 1 && !fullscreen}
+                <div class="action-btns">
+                    <!-- SWAP BUTTON -->
+                    <button
+                        class="action-btn swap-btn"
+                        class:swap-active={swapSourceId === output.id}
+                        class:swap-pending={swapSourceId !== null && swapSourceId !== output.id}
+                        title={swapSourceId === output.id ? "Clic en otro output para intercambiar" : swapSourceId !== null ? "Intercambiar con este output" : "Intercambiar contenido de outputs"}
+                        on:click|stopPropagation={() => handleSwapClick(output.id)}
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 16V4m0 0L3 8m4-4l4 4"/>
+                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
+                        </svg>
+                    </button>
+
+                    <!-- LINK / CLONE BUTTON -->
+                    <button
+                        class="action-btn link-btn"
+                        class:link-parent={linkSourceId === output.id}
+                        class:link-child={$linkedOutputs[output.id] !== undefined}
+                        class:link-pending={linkSourceId !== null && linkSourceId !== output.id && !$linkedOutputs[output.id]}
+                        title={
+                            $linkedOutputs[output.id]
+                                ? `Clonar activo (padre: ${$outputs[$linkedOutputs[output.id]]?.name || $linkedOutputs[output.id]}). Clic para desconectar`
+                                : linkSourceId === output.id
+                                ? "Clic en otro output para hacerlo clon de este"
+                                : linkSourceId !== null
+                                ? "Convertir este output en clon del padre seleccionado"
+                                : "Clonar (mirror): convierte otro output en clon de este"
+                        }
+                        on:click|stopPropagation={() => handleLinkClick(output.id)}
+                    >
+                        <!-- Chain-link icon -->
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            {#if $linkedOutputs[output.id] !== undefined}
+                                <!-- linked child: show broken link to indicate "click to unlink" -->
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                <line x1="4" y1="20" x2="20" y2="4"/>
+                            {:else}
+                                <!-- unlinked: show full chain link -->
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                            {/if}
+                        </svg>
+                    </button>
                 </div>
             {/if}
 
@@ -271,6 +574,121 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
 
     .outputPreview {
         position: relative;
+    }
+
+    /* ── ACTION BUTTONS CONTAINER (bottom-right) ───────────────── */
+    .action-btns {
+        position: absolute;
+        bottom: 6px;
+        right: 6px;
+        z-index: 20;
+
+        display: flex;
+        flex-direction: row;
+        gap: 4px;
+
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+    .outputPreview:hover .action-btns {
+        opacity: 1;
+    }
+    /* Always show if any button has an active/special state */
+    .outputPreview:has(.swap-active) .action-btns,
+    .outputPreview:has(.swap-pending) .action-btns,
+    .outputPreview:has(.link-parent) .action-btns,
+    .outputPreview:has(.link-child) .action-btns,
+    .outputPreview:has(.link-pending) .action-btns {
+        opacity: 1;
+    }
+
+    /* ── SHARED BUTTON BASE ─────────────────────────────────────── */
+    .action-btn {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border-radius: 6px;
+        cursor: pointer;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        background: rgba(10, 10, 18, 0.6);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+
+        color: rgba(255, 255, 255, 0.65);
+        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease,
+                    box-shadow 0.2s ease, transform 0.15s ease;
+    }
+    .action-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        transform: scale(1.1);
+    }
+
+    /* ── SWAP BUTTON STATES ─────────────────────────────────────── */
+    /* Active = this output is the swap source → glowing cyan */
+    .swap-btn.swap-active {
+        background: rgba(0, 200, 255, 0.18);
+        border-color: rgba(0, 200, 255, 0.7);
+        color: rgb(0, 220, 255);
+        box-shadow: 0 0 10px rgba(0, 200, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        animation: swapPulse 1.2s ease-in-out infinite;
+    }
+    /* Pending = the other output that can be clicked to complete swap → glowing amber */
+    .swap-btn.swap-pending {
+        background: rgba(255, 180, 0, 0.18);
+        border-color: rgba(255, 180, 0, 0.6);
+        color: rgb(255, 200, 40);
+        box-shadow: 0 0 8px rgba(255, 180, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .swap-btn.swap-pending:hover {
+        background: rgba(255, 180, 0, 0.3);
+        transform: scale(1.1);
+    }
+    @keyframes swapPulse {
+        0%, 100% { box-shadow: 0 0 10px rgba(0, 200, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4); }
+        50%       { box-shadow: 0 0 18px rgba(0, 200, 255, 0.9), 0 2px 8px rgba(0, 0, 0, 0.4); }
+    }
+
+    /* ── LINK BUTTON STATES ─────────────────────────────────────── */
+    /* Parent selected (first click): glowing green-teal */
+    .link-btn.link-parent {
+        background: rgba(0, 230, 160, 0.18);
+        border-color: rgba(0, 230, 160, 0.7);
+        color: rgb(0, 240, 170);
+        box-shadow: 0 0 10px rgba(0, 230, 160, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        animation: linkPulse 1.2s ease-in-out infinite;
+    }
+    /* This output is already a CHILD (mirroring someone) → solid purple glow */
+    .link-btn.link-child {
+        background: rgba(180, 100, 255, 0.25);
+        border-color: rgba(180, 100, 255, 0.8);
+        color: rgb(200, 140, 255);
+        box-shadow: 0 0 10px rgba(180, 100, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        opacity: 1 !important;
+    }
+    .link-btn.link-child:hover {
+        background: rgba(180, 100, 255, 0.4);
+    }
+    /* Pending target = can be clicked to become a child → amber */
+    .link-btn.link-pending {
+        background: rgba(255, 180, 0, 0.18);
+        border-color: rgba(255, 180, 0, 0.6);
+        color: rgb(255, 200, 40);
+        box-shadow: 0 0 8px rgba(255, 180, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .link-btn.link-pending:hover {
+        background: rgba(255, 180, 0, 0.3);
+        transform: scale(1.1);
+    }
+    @keyframes linkPulse {
+        0%, 100% { box-shadow: 0 0 10px rgba(0, 230, 160, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4); }
+        50%       { box-shadow: 0 0 18px rgba(0, 230, 160, 0.9), 0 2px 8px rgba(0, 0, 0, 0.4); }
     }
 
     .outputPreview.drop-target::after {

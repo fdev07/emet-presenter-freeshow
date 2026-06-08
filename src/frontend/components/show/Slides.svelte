@@ -340,6 +340,7 @@
     }
 
     $: isLessons = currentShow?.reference?.type === "lessons"
+    $: isPowerpoint = currentShow?.origin === "powerpoint"
     // let showLessonsAlert: boolean = false
     let lessonsFailed = 0
     // let currentTries: number = 0
@@ -461,7 +462,7 @@
         }, 8000)
     }
 
-    $: mode = isLessons ? "grid" : $slidesOptions.mode
+    $: mode = isLessons || isPowerpoint ? "grid" : $slidesOptions.mode
 </script>
 
 <!-- TODO: tab enter not woring -->

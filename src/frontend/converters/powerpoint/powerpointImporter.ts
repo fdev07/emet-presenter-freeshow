@@ -44,28 +44,69 @@ export function convertPowerpoint(files: any[]) {
             let slides: { [key: string]: Slide } = {}
             let layouts: SlideData[] = []
             let firstSlideId = ""
-            convertedSlides.forEach((slide) => {
-                if (!slide) return
+            const layoutData = { transition: { type: "none", duration: 0, easing: "linear" } as const }
 
+            const addSlide = (slideItems: any[], slideNotes: string, bgColor: string) => {
                 const id = uid()
+                const isFirst = !firstSlideId
 
                 slides[id] = {
-                    group: !firstSlideId ? "." : null,
+                    group: isFirst ? "." : null,
                     color: null,
-                    settings: { color: slide.bgColor || "" },
-                    notes: slide.notes,
-                    items: slide.items
+                    settings: { color: bgColor || "" },
+                    notes: slideNotes,
+                    items: slideItems
                 }
 
-                const layoutData = { transition: { type: "none", duration: 0, easing: "linear" } as const }
-
-                if (!firstSlideId) {
+                if (isFirst) {
                     firstSlideId = id
                     slides[id].children = []
                     layouts.push({ id, ...layoutData, children: {} })
                 } else {
                     slides[firstSlideId].children!.push(id)
                     layouts[0].children![id] = layoutData
+                }
+            }
+
+            convertedSlides.forEach((slide) => {
+                if (!slide) return
+
+                const { items, bgColor, notes, itemSpids, itemPosterPaths, animations } = slide
+
+                if (animations && animations.length > 0) {
+                    const entranceSpids = new Set(animations.flatMap((step: any) => step.enter))
+                    const playOnlySpids = new Set(animations.flatMap((step: any) => step.playOnly || []))
+
+                    const getStepItems = (visibleEntrance: Set<string>, visiblePlay: Set<string>, hiddenByExit: Set<string>) => {
+                        const result: any[] = []
+                        items.forEach((item: any, i: number) => {
+                            const spid = itemSpids[i]
+                            if (spid && hiddenByExit.has(spid)) return
+                            if (spid && entranceSpids.has(spid) && !visibleEntrance.has(spid)) return
+                            if (spid && playOnlySpids.has(spid) && !visiblePlay.has(spid)) {
+                                // Show the poster/thumbnail image instead of the video
+                                const posterPath = itemPosterPaths?.[i]
+                                if (posterPath) result.push({ ...item, src: posterPath })
+                                return
+                            }
+                            result.push(item)
+                        })
+                        return result
+                    }
+
+                    addSlide(getStepItems(new Set(), new Set(), new Set()), notes, bgColor)
+
+                    const visibleEntrance = new Set<string>()
+                    const visiblePlay = new Set<string>()
+                    const hiddenByExit = new Set<string>()
+                    for (const step of animations) {
+                        step.enter.forEach((s: string) => visibleEntrance.add(s))
+                        step.exit.forEach((s: string) => hiddenByExit.add(s))
+                        ;(step.playOnly || []).forEach((s: string) => visiblePlay.add(s))
+                        addSlide(getStepItems(visibleEntrance, visiblePlay, hiddenByExit), "", bgColor)
+                    }
+                } else {
+                    addSlide(items, notes, bgColor)
                 }
             })
 

@@ -83,6 +83,11 @@ export function restoreOutput() {
     outputCache.set(null)
 }
 
+export function clearSlideOutput(outputId: string) {
+    setOutput("slide", null, false, outputId)
+    customActionActivation("slide_cleared")
+}
+
 export function clearBackground(specificOutputId = "") {
     const outputIds = specificOutputId ? [specificOutputId] : getAllActiveOutputIds()
 

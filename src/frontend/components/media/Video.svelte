@@ -72,6 +72,21 @@
     onDestroy(() => {
         if (endInterval) clearInterval(endInterval)
         if (pingbackInterval) clearInterval(pingbackInterval)
+        if (video) {
+            video.pause()
+            video.src = ""
+            video.load()
+        }
+        if (blurVideo) {
+            blurVideo.pause()
+            blurVideo.src = ""
+            blurVideo.load()
+        }
+        if (softLoopVideo) {
+            softLoopVideo.pause()
+            softLoopVideo.src = ""
+            softLoopVideo.load()
+        }
     })
 
     // custom end time

@@ -274,11 +274,23 @@
     {/if}
 
     {#if $activePage === "show"}
-        <div class="section" style="margin-top: 2px;">
+        <div class="section" style="margin-top: 2px; overflow: visible;">
             <ClearButtons bind:autoChange activeClear={updatedActiveClear} on:update={(e) => (activeClear = e.detail)} />
 
             {#if updatedActiveClear === "background"}
-                <MediaControls currentOutput={currentBgOutput} outputId={backgroundOutputId} />
+                {#if allOutputsWithBackground.length > 1}
+                    {#each allOutputsWithBackground as outId}
+                        <div class="media-controls-card" style="border-left: 4px solid {$outputs[outId]?.color || 'var(--primary-lighter)'}; margin: 8px 4px; padding: 8px 12px; background-color: var(--primary-darkest); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); display: flex; flex-direction: column;">
+                            <div style="font-size: 0.8em; font-weight: bold; opacity: 0.7; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; color: var(--text);">
+                                <span style="width: 8px; height: 8px; border-radius: 50%; background-color: {$outputs[outId]?.color}; display: inline-block;"></span>
+                                {$outputs[outId]?.name}
+                            </div>
+                            <MediaControls currentOutput={$outputs[outId]} outputId={outId} />
+                        </div>
+                    {/each}
+                {:else}
+                    <MediaControls currentOutput={currentBgOutput} outputId={backgroundOutputId} />
+                {/if}
             {:else if updatedActiveClear === "slide"}
                 <Show {currentOutput} {ref} {linesIndex} {maxLines} />
             {:else if updatedActiveClear === "overlays"}

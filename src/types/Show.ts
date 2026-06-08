@@ -552,8 +552,10 @@ export interface OutBackground {
     type?: MediaType
     // video / player
     startAt?: number
+    paused?: boolean
     muted?: boolean
     loop?: boolean
+    volume?: number
     softLoop?: number
     // media
     filter?: string

@@ -8,7 +8,7 @@ import type { Item, Layout, LayoutRef, Media, OutSlide, Show, Slide, SlideData, 
 import { AudioAnalyser } from "../../audio/audioAnalyser"
 import { fadeinAllPlayingAudio, fadeoutAllPlayingAudio } from "../../audio/audioFading"
 import { sendMain } from "../../IPC/main"
-import { actions, activeProject, activeRename, activeShow, activeTimers, allOutputs, categories, connections, currentOutputSettings, customMessageCredits, disabledServers, effects, lockedOverlays, media, outputDisplay, outputs, outputSlideCache, outputState, overlays, overlayTimers, playingVideos, projects, scriptures, scriptureSettings, serverData, showsCache, special, stageShows, styles, templates, theme, themes, transitionData, usageLog } from "../../stores"
+import { actions, activeProject, activeRename, activeShow, activeTimers, allOutputs, categories, connections, currentOutputSettings, customMessageCredits, disabledServers, effects, linkedOutputs, lockedOverlays, media, outputDisplay, outputs, outputSlideCache, outputState, overlays, overlayTimers, playingVideos, projects, scriptures, scriptureSettings, serverData, showsCache, special, stageShows, styles, templates, theme, themes, transitionData, usageLog } from "../../stores"
 import { trackScriptureUsage } from "../../utils/analytics"
 import { isMainWindow, isOutputWindow, newToast } from "../../utils/common"
 import { translateText } from "../../utils/language"
@@ -190,6 +190,15 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
             }
 
             a[id].out![type] = clone(outData)
+
+            // ── LINK/CLONE propagation: mirror this change to all children ──
+            const currentLinked = get(linkedOutputs)
+            for (const [childId, parentId] of Object.entries(currentLinked)) {
+                if (parentId === id && a[childId]) {
+                    if (!a[childId].out) a[childId].out = {}
+                    a[childId].out![type] = clone(outData)
+                }
+            }
 
             // save locked overlays
             if (type === "overlays") lockedOverlays.set(outData)

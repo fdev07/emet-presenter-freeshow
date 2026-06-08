@@ -33,7 +33,9 @@
     let dispatch = createEventDispatcher()
     let player = null
     let loaded = false
+    let justLoaded = false  // blocks seekPlayer while YouTubePlayer loads to startSeconds
     let getDurationInterval = null
+    let liveCheckInterval = null
     function onReady(e) {
         player = e.detail.target
 
@@ -50,26 +52,42 @@
         // WIP captions ?
         // player.setOption("captions", "fontSize", -1)
 
+        // block seekPlayer: YouTubePlayer will call loadVideoById({ startSeconds }) — no manual seek needed
+        justLoaded = true
         loaded = true
 
         videoData.paused = $focusMode
-        // if live, it should not start from the beginning
-        if (videoTime > 0) seekTo(videoTime)
-        else
+        // if starting from beginning, sync videoTime after player settles
+        if (videoTime <= 0) {
             setTimeout(() => {
                 videoTime = player.getCurrentTime()
                 // player.getDuration()
             }, 3000)
+        }
 
         dispatch("loaded", true)
+
+        // poll for live detection — getVideoData().isLive is not available at onReady time
+        let liveAttempts = 0
+        liveCheckInterval = setInterval(() => {
+            liveAttempts++
+            const ytData = player.getVideoData?.()
+            if (ytData?.isLive) {
+                videoData = { ...videoData, isLive: true }
+                clearInterval(liveCheckInterval)
+                liveCheckInterval = null
+            } else if (liveAttempts >= 20) {
+                clearInterval(liveCheckInterval)
+                liveCheckInterval = null
+            }
+        }, 500)
     }
 
     $: if (loaded) updateTime()
     let timeInterval = null
     function updateTime() {
-        if (!preview) return
-
         if (timeInterval) clearInterval(timeInterval)
+        // track time in all modes so swap can resume from correct position
         timeInterval = setInterval(() => {
             if (player.getPlayerState() === 1) videoTime = player.getCurrentTime()
         }, 500)
@@ -78,11 +96,12 @@
     onDestroy(() => {
         if (timeInterval) clearInterval(timeInterval)
         if (getDurationInterval) clearInterval(getDurationInterval)
+        if (liveCheckInterval) clearInterval(liveCheckInterval)
     })
 
     $: if (!seeking && videoTime !== undefined) seekPlayer()
     function seekPlayer() {
-        if (!player || !loaded || (preview && !videoData.paused) || player.getCurrentTime() === videoTime) return
+        if (!player || !loaded || justLoaded || (preview && !videoData.paused) || player.getCurrentTime() === videoTime) return
 
         seekTo(videoTime)
     }
@@ -115,7 +134,21 @@
         if (videoData.muted) player.mute()
         else if ($currentWindow === "output" || preview) player.unMute()
 
-        // player.setLoop(videoData.loop)
+        // per-output volume (overrides global $volume when set)
+        if (videoData.volume !== undefined) player.setVolume(videoData.volume * 100)
+
+        // seek to live
+        if (videoData.seekToLive) {
+            const livePos = player.getDuration()
+            player.seekTo(livePos, true)
+            player.playVideo()
+            videoData.seekToLive = false
+            videoData.paused = false
+            // sync videoTime so preview catches up
+            setTimeout(() => {
+                videoTime = player.getCurrentTime()
+            }, 600)
+        }
 
         setTimeout(() => {
             updating = false
@@ -123,8 +156,6 @@
     }
 
     $: if (!id && player) player.stopVideo()
-
-    // $: if ($outputWindow && player && videoData.paused) player.seekTo(videoTime)
 
     let loopStop = false
     function change() {
@@ -134,25 +165,41 @@
         setTimeout(() => (loopStop = false), 50)
 
         // unstarted (-1), ended (0), playing (1), paused (2), buffering (3), cued (5)
-        videoData.paused = player.getPlayerState() === 1 ? false : true
+        const state = player.getPlayerState()
+        videoData.paused = state === 1 ? false : true
         if (preview) videoTime = player.getCurrentTime()
+
+        // once playing, allow seekPlayer (mirror sync can resume)
+        if (state === 1) justLoaded = false
+
+        // detect live stream once playing
+        if (state === 1 && !videoData.isLive) {
+            const ytData = player.getVideoData?.()
+            if (ytData?.isLive) videoData = { ...videoData, isLive: true }
+        }
     }
 
     function ended() {
+        if (videoData.loop) {
+            player.seekTo(0)
+            player.playVideo()
+            videoData.paused = false
+            return
+        }
         dispatch("ended", true)
     }
 
-    // update volume based on global slider value
-    $: if (!preview && $volume !== undefined && player) updateVolume()
-    function updateVolume() {
-        player.setVolume($volume * 100)
+    // update volume: per-output takes priority, fallback to global $volume
+    $: if (!preview && player) {
+        if (videoData.volume !== undefined) player.setVolume(videoData.volume * 100)
+        else if ($volume !== undefined) player.setVolume($volume * 100)
     }
 </script>
 
 <div class="main" class:hide={!id}>
     {#if id}
         <!-- {#if $currentWindow === "output"} -->
-        <YouTubePlayer class="yt" videoId={id} {options} on:ready={onReady} on:end={ended} on:stateChange={change} />
+        <YouTubePlayer class="yt" videoId={id} {options} startSeconds={startAt} on:ready={onReady} on:end={ended} on:stateChange={change} />
         <!-- {:else}
             <div style="width: 100%;height: 100%;display: flex;align-items: center;justify-content: center;">
                 <Icon id="youtube" size={6} white />

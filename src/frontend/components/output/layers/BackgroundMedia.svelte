@@ -42,7 +42,7 @@
 
     // VIDEO
 
-    let videoData = { duration: 0, paused: true, muted: true, loop: styleBackground }
+    let videoData: any = { duration: 0, paused: true, muted: true, loop: styleBackground, volume: 100 }
     let videoTime = 0
 
     // let videoDuration = 0
@@ -52,12 +52,13 @@
     // always muted in mirror (draw/key)
     $: if (mirror && !videoData.muted) videoData.muted = true
     // video values updated
-    $: if (!mirror && (data.muted !== undefined || data.loop !== undefined)) updateValues()
+    $: if (!mirror && (data.muted !== undefined || data.loop !== undefined || data.volume !== undefined)) updateValues()
     function updateValues() {
         if (fadingOut) return
 
         videoData.muted = data.muted ?? true
         videoData.loop = data.loop ?? styleBackground
+        videoData.volume = data.volume ?? 100
     }
     // draw
 
@@ -184,7 +185,7 @@
         }
     }
 
-    $: calculatedVolume = $volume * (isMuted ? 0 : 1) * audioChannelVolume * (($media[id]?.volume ?? currentStyle?.volume ?? 100) / 100) * replayGainMultiplier
+    $: calculatedVolume = $volume * (isMuted ? 0 : 1) * audioChannelVolume * (((videoData?.volume !== undefined ? videoData.volume : ($media[id]?.volume ?? currentStyle?.volume ?? 100)) / 100)) * replayGainMultiplier
     $: videoVolumeProp = calculatedVolume * fadeoutVolume
 
     $: if (fadingOut && !videoData.muted) fadeoutVideo()

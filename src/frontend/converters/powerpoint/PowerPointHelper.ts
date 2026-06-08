@@ -24,6 +24,12 @@ export interface Relationship {
     // targetMode?: "Internal" | "External"
 }
 
+export interface AnimClickStep {
+    enter: string[]
+    exit: string[]
+    playOnly: string[]
+}
+
 export abstract class OpcPart<T = any> {
     constructor(
         public readonly path: string,
@@ -404,11 +410,28 @@ export class PowerPointPackage {
 
         const scale = this.getScale(presentation?.slideSize)
 
-        let items = slideTree.map((n, i) => this.shapeToItem(n, { presentation, slide, layout, master, theme, colors, scale }, i)).filter(Boolean) as Item[]
+        const shapeIds = slideTree.map(n => findShapeId(n.shape) || "")
+        const mediaCtx = { slide, layout, master }
+        const rawPosterPaths = slideTree.map(n => this.getShapePosterPath(n.shape, mediaCtx))
+        const rawItems = slideTree.map((n, i) => this.shapeToItem(n, { presentation, slide, layout, master, theme, colors, scale }, i))
+        let itemSpids: string[] = []
+        let itemPosterPaths: string[] = []
+        let items: Item[] = rawItems.reduce((acc: Item[], item, i) => {
+            if (item) {
+                acc.push(item)
+                itemSpids.push(shapeIds[i])
+                itemPosterPaths.push(rawPosterPaths[i])
+            }
+            return acc
+        }, [])
 
         // add SVG textboxes
         this.extraItems.forEach(({ index, item }) => {
-            if (item) items.splice(index, 0, item)
+            if (item) {
+                items.splice(index, 0, item)
+                itemSpids.splice(index, 0, "")
+                itemPosterPaths.splice(index, 0, "")
+            }
         })
         this.extraItems = []
 
@@ -466,6 +489,8 @@ export class PowerPointPackage {
             }
 
             items = [imageItem, ...items]
+            itemSpids.unshift("")
+            itemPosterPaths.unshift("")
         }
 
         // const size = { width: targetWidth, height: targetHeight }
@@ -475,7 +500,10 @@ export class PowerPointPackage {
         const combined = {
             items,
             bgColor,
-            notes
+            notes,
+            itemSpids,
+            itemPosterPaths,
+            animations: this.parseTimingAnimations(slide)
             // presentation,
             // slide,
             // layout,
@@ -528,6 +556,84 @@ export class PowerPointPackage {
         }
 
         return text.trim()
+    }
+
+    private parseTimingAnimations(slide: SlidePart): AnimClickStep[] | null {
+        const timing = getValue(slide.json, "p:sld", "p:timing")
+        if (!timing.length) return null
+
+        const clickGroupNodes = this.findClickGroupNodes(timing)
+        if (!clickGroupNodes.length) return null
+
+        const rawSteps = clickGroupNodes.map(group => ({
+            enter: this.collectAnimatedSpids(group, "entr"),
+            exit: this.collectAnimatedSpids(group, "exit"),
+            mediaPlay: this.collectAnimatedSpids(group, "mediacall")
+        }))
+
+        // Shapes targeted only by mediacall (no entrance) show their poster image initially
+        // and reveal the actual video when their click step fires
+        const allEntrSpids = new Set(rawSteps.flatMap(s => s.enter))
+        const steps: AnimClickStep[] = rawSteps.map(s => ({
+            enter: s.enter,
+            exit: s.exit,
+            playOnly: s.mediaPlay.filter(spid => !allEntrSpids.has(spid))
+        }))
+
+        // Drop steps with no visibility change
+        const nonEmptySteps = steps.filter(s => s.enter.length > 0 || s.exit.length > 0 || s.playOnly.length > 0)
+        return nonEmptySteps.length > 0 ? nonEmptySteps : null
+    }
+
+    private getShapePosterPath(shapeNode: any, ctx: { slide: any; layout: any; master: any }): string {
+        const nvPr = getValue(shapeNode, "p:nvPicPr", "p:nvPr")
+        const videoId = getAttribute(nvPr, "r:link", "a:videoFile")
+        if (!videoId) return ""
+        const blipFill = getValue(shapeNode, "p:blipFill")
+        const blipId = getAttribute(blipFill, "r:embed", "a:blip")
+        return this.getMediaPath(blipId, ctx) || ""
+    }
+
+    private findClickGroupNodes(timing: any[]): any[][] {
+        const tnLst = getValue(timing, "p:tnLst")
+        const rootPar = getValue(tnLst, "p:par")
+        const rootCtn = getValue(rootPar, "p:cTn")
+        const rootChildTnLst = getValue(rootCtn, "p:childTnLst")
+
+        const seqNode = rootChildTnLst.find((n: any) => n["p:seq"])
+        if (!seqNode) return []
+        const seqContent = seqNode["p:seq"]
+
+        const seqCtn = getValue(seqContent, "p:cTn")
+        const clickGroups = getValue(seqCtn, "p:childTnLst")
+
+        return clickGroups.filter((n: any) => n["p:par"]).map((n: any) => n["p:par"])
+    }
+
+    private collectAnimatedSpids(nodes: any[], targetPreset: string): string[] {
+        const spids = new Set<string>()
+
+        const walk = (nodes: any[], currentPreset: string) => {
+            if (!Array.isArray(nodes)) return
+            for (const node of nodes) {
+                if (!node || typeof node !== "object") continue
+                const attrs = node[":@"] || {}
+                const tag = Object.keys(node).find(k => k !== ":@")
+                if (!tag) continue
+
+                if (tag === "p:spTgt") {
+                    if (attrs.spid && currentPreset === targetPreset) spids.add(String(attrs.spid))
+                    continue
+                }
+
+                const nextPreset = tag === "p:cTn" && attrs.presetClass ? attrs.presetClass : currentPreset
+                const children = node[tag]
+                if (Array.isArray(children)) walk(children, nextPreset)
+            }
+        }
+
+        walk(nodes, "")
+        return [...spids]
     }
 
     private shapeToItem(

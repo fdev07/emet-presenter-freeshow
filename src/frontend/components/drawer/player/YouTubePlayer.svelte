@@ -4,6 +4,7 @@
 
     export let videoId: string
     export let options: any = {}
+    export let startSeconds = 0
 
     let playerElem: HTMLDivElement | undefined
     let player // YT player API instance
@@ -31,8 +32,11 @@
         if (!player || !videoId) return
 
         // the loadVideoById function always starts playing, even if autoplay is set to 1, causing cueVideoById to never start autoplaying
-        if (options?.playerVars?.autoplay === 1) player.loadVideoById(videoId)
-        else player.cueVideoById(videoId)
+        if (options?.playerVars?.autoplay === 1) {
+            // use startSeconds to begin at the right position without manual pause+seek+play
+            if (startSeconds > 0) player.loadVideoById({ videoId, startSeconds })
+            else player.loadVideoById(videoId)
+        } else player.cueVideoById(videoId)
     }
 
     /// EVENT HANDLING ///

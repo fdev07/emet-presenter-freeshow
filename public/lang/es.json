@@ -707,6 +707,8 @@
         "import_project_file": "Se ha encontrado un nuevo archivo de proyecto. ¿Desea importarlo?",
         "pdf_single_page": "Renderizar como un solo documento",
         "convert_to_images": "Convertir a imágenes",
+        "ppt_to_pdf": "Ver como diapositivas visuales",
+        "ppt_to_pdf_tip": "Re-importar este PowerPoint como PDF para ver las diapositivas reales (requiere LibreOffice)",
         "converting": "Convirtiendo...",
         "closing": "Cerrando aplicación...",
         "remove_template_from_show": "Quitar plantilla de la presentación",

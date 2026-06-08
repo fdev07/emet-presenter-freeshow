@@ -357,6 +357,8 @@ export const styles: Writable<{ [key: string]: Styles }> = writable({}) // {}
 // OUTPUTS
 export const outputs: Writable<Outputs> = writable({}) // {default}
 export const outLocked: Writable<boolean> = writable(false) // false
+// linkedOutputs: session-only mirror links { childId → parentId }
+export const linkedOutputs: Writable<Record<string, string>> = writable({})
 
 // PROFILES
 export const profiles: Writable<Profiles> = writable({}) // {}
