@@ -24,7 +24,7 @@ El himnario no incluye letras ni audios; hay que importar los propios. Para Canv
 
 ## Licencia
 
-GPL-3.0, igual que FreeShow (ver [LICENSE](LICENSE)). Modificado entre junio y diciembre de 2026.
+GPL-3.0, igual que FreeShow (ver [LICENSE](LICENSE)). Modificado a partir de junio de 2026.
 
 ---
 
