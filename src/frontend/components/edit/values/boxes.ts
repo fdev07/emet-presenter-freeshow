@@ -648,6 +648,14 @@ export const itemBoxes: Box2 = {
             }
         }
     },
+    output_window: {
+        icon: "screen",
+        sections: {
+            default: {
+                inputs: splitIntoRows([{ id: "outputWindow.id", type: "dropdown", value: "", values: { label: "show.source", options: "outputWindows", allowEmpty: true } }])
+            }
+        }
+    },
     icon: {
         icon: "star",
         sections: {

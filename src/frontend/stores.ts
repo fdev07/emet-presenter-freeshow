@@ -16,14 +16,13 @@ import type { Dictionary, Styles, Themes } from "../types/Settings"
 import type { Action, Emitter, ID, Overlays, ShowGroups, ShowList, Shows, ShowType, SlideTimer, Tag, Templates, Timer, Transition, TrimmedShows } from "../types/Show"
 import type { ServerData } from "../types/Socket"
 import type { ActiveStage, StageLayouts } from "../types/Stage"
-import type { BibleCategories, Categories, DrawerTabs, SettingsTabs, TopViews } from "../types/Tabs"
+import type { BibleCategories, HymnalCategories, Categories, DrawerTabs, SettingsTabs, TopViews } from "../types/Tabs"
 import type { AudioChannel, AudioChannelData, AudioStream, Playlist } from "./../types/Audio"
 import type { Outputs } from "./../types/Output"
 import type { DrawerTabIds } from "./../types/Tabs"
 import type { AudioData } from "./audio/audioPlayer"
 import type { CompressorConfig } from "./audio/effects/audioCompressor"
 import type { DelayConfig } from "./audio/effects/audioDelay"
-import type { EQBand, EqualizerConfig } from "./audio/effects/audioEqualizer"
 import type { FilterConfig } from "./audio/effects/audioFilter"
 import type { LimiterConfig } from "./audio/effects/audioLimiter"
 import type { NoiseGateConfig } from "./audio/effects/audioNoiseGate"
@@ -61,6 +60,9 @@ export const activeShow: Writable<null | ShowRef> = writable(null)
 export const activeEdit: Writable<ActiveEdit> = writable({ items: [] })
 export const activeStage: Writable<ActiveStage> = writable({ id: null, items: [] })
 export const activeTimers: Writable<any[]> = writable([])
+// message shown together with every timer on the outputs (empty text = hidden); stamp changes on every send
+// sin campo "id": OutputSend descarta los mensajes cuyo data.id no coincide con el id de la salida
+export const timerMessage: Writable<{ text: string; stamp: number }> = writable({ text: "", stamp: 0 })
 export const activeRename: Writable<any> = writable(null)
 export const activeDrawerTab: Writable<DrawerTabIds> = writable("shows")
 export const drawerOpenedInEdit: Writable<boolean> = writable(false)
@@ -77,7 +79,13 @@ export const focusedArea: Writable<string> = writable("")
 export const activeAnimate: Writable<any> = writable({ slide: -1, index: -1 })
 export const allOutputs: Writable<Outputs> = writable({}) // stage data in output windows
 export const activeScripture: Writable<{ id?: string; reference?: { book: number | string; chapters: (number | string)[]; verses: (number | string)[][] } }> = writable({})
-export const activeCanvaPresentation: Writable<{ designId: string; presentationName: string; slideCount?: number; thumbnail?: string; providerId?: ContentProviderId } | null> = writable(null)
+export const openHymnal: Writable<{
+    hymnId?: string
+    slides?: number[]
+    play?: boolean
+} | null> = writable(null)
+export const activeHymn: Writable<any> = writable(null)
+export const activeCanvaPresentation: Writable<{ designId: string; slug?: string; presentationName: string; slideCount?: number; thumbnail?: string; providerId?: ContentProviderId } | null> = writable(null)
 export const activeTriggerFunction: Writable<string> = writable("")
 export const guideActive: Writable<boolean> = writable(false)
 export const runningActions: Writable<string[]> = writable([])
@@ -104,6 +112,8 @@ export const activePlayerTagFilter: Writable<string[]> = writable([])
 export const activeActionTagFilter: Writable<string[]> = writable([])
 export const activeVariableTagFilter: Writable<string[]> = writable([])
 export const activeTimerTagFilter: Writable<string[]> = writable([])
+export const linkingTimerId: Writable<string> = writable("")
+export const triggerTimerOutput: Writable<string> = writable("") // timerId to auto-send to output
 
 // CALENDAR
 export const activeDays: Writable<number[]> = writable([])
@@ -266,7 +276,6 @@ export const audioChannelsData: Writable<{ [key: string]: AudioChannelData }> = 
 export const metronome: Writable<API_metronome> = writable({}) // {}
 export const effectsLibrary: Writable<{ path: string; name: string }[]> = writable([]) // []
 export interface AudioEffectsConfig {
-    equalizer: EqualizerConfig
     filter: FilterConfig
     noiseGate: NoiseGateConfig
     compressor: CompressorConfig
@@ -276,7 +285,6 @@ export interface AudioEffectsConfig {
     stereoShaper: StereoShaperConfig
 }
 export const audioEffects = writable<Record<string, AudioEffectsConfig>>({}) // {}
-export const eqPresets: Writable<{ [key: string]: { name: string; bands: EQBand[] } }> = writable({}) // {}
 
 // PLAYER
 export const playerVideos: Writable<Categories> = writable({}) // {default}
@@ -299,8 +307,13 @@ export const stageShows: Writable<StageLayouts> = writable({}) // {default}
 // SCRIPTURE
 export const scriptures: Writable<{ [key: string]: BibleCategories }> = writable({}) // {default}
 export const scripturesCache: Writable<{ [key: string]: Bible }> = writable({}) // {}
+
+export const hymnals: Writable<{ [key: string]: HymnalCategories }> = writable({})
+export const hymnalsCache: Writable<any> = writable({}) // Store parsed hymnal objects
 export const scriptureSettings: Writable<any> = writable({
     template: "scripture",
+    hymnalTemplate: "scripture",
+    timerTemplate: "",
     versesPerSlide: 3,
     verseNumbers: true,
     showVersion: false,
@@ -310,7 +323,13 @@ export const scriptureSettings: Writable<any> = writable({
     longVersesChars: 100,
     longVersesTolerance: 0,
     splitLongVersesSuffix: false,
-    smartSplit: true
+    smartSplit: true,
+    hymnalPlayAudio: false,
+    hymnalAudioMode: "vocals",
+    hymnalBackgrounds: [],
+    hymnalSelectedBackground: null,
+    scriptureBackgrounds: [],
+    scriptureSelectedBackground: null
 }) // {default}
 
 // DRAWER
@@ -405,6 +424,7 @@ export const $ = {
     activeStage,
     activeDays,
     activeTimers,
+    timerMessage,
     activeRename,
     activeDrawerTab,
     settingsTab,
@@ -457,6 +477,8 @@ export const $ = {
     stageShows,
     scriptures,
     scripturesCache,
+    hymnals,
+    hymnalsCache,
     scriptureSettings,
     drawerTabsData,
     drawer,

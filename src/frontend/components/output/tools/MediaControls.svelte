@@ -3,10 +3,11 @@
     import { OUTPUT } from "../../../../types/Channels"
     import type { Output } from "../../../../types/Output"
     import type { MediaType, ShowType } from "../../../../types/Show"
-    import { activeFocus, activeShow, focusMode, outLocked, playerVideos, videosData, videosTime } from "../../../stores"
+    import { activeFocus, activeShow, focusMode, media, outLocked, outputs, playerVideos, videosData, videosTime } from "../../../stores"
     import { triggerClickOnEnterSpace } from "../../../utils/clickable"
     import { translateText } from "../../../utils/language"
     import { send } from "../../../utils/request"
+    import { canvaNavigateBackground } from "../../helpers/canva"
     import Icon from "../../helpers/Icon.svelte"
     import { splitPath } from "../../helpers/get"
     import { getExtension, getMediaType } from "../../helpers/media"
@@ -86,6 +87,34 @@
         sendToOutput()
     }
 
+    // canva embed pages are driven through the outputs store so all outputs & previews stay in sync
+    function canvaNavigate(delta: number) {
+        if (!path || $outLocked) return
+        canvaNavigateBackground(delta, undefined, path)
+    }
+
+    function cycleFit() {
+        if (!path) return
+        const mediaPath = path
+        const currentFit = $media[mediaPath]?.fit || "contain"
+        const nextFit = currentFit === "contain" ? "cover" : currentFit === "cover" ? "fill" : currentFit === "fill" ? "blur" : "contain"
+
+        media.update((m) => {
+            if (!m[mediaPath]) m[mediaPath] = {}
+            m[mediaPath].fit = nextFit
+            return m
+        })
+
+        // update the live background data so active outputs apply the change instantly
+        outputs.update((a) => {
+            Object.values(a).forEach((output) => {
+                const bg = output.out?.background
+                if (bg && (bg.path || bg.id) === mediaPath) bg.fit = nextFit
+            })
+            return a
+        })
+    }
+
     let changeValue = 0
     let hoverVolume = false
     let hoverVolumeTimeout: NodeJS.Timeout | null = null
@@ -146,6 +175,15 @@
                     <Icon id="loop" white={!videoData.loop} size={1.3} />
                 </MaterialButton>
 
+                {#if background?.type !== "player"}
+                    <MaterialButton
+                        title={translateText("media.fit") + " (" + translateText($media[path || ""]?.fit === "blur" ? "media.blur_fill" : "media." + ($media[path || ""]?.fit || "contain")) + ")"}
+                        on:click={cycleFit}
+                    >
+                        <Icon id="media_fit" white size={1.3} />
+                    </MaterialButton>
+                {/if}
+
                 <div class="volume-container" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
                     <MaterialButton
                         title={videoData.muted === false ? "actions.mute" : "actions.unmute"}
@@ -176,6 +214,27 @@
                         </div>
                     {/if}
                 </div>
+            </FloatingInputs>
+        {:else if type === "image" || type === "camera"}
+            <FloatingInputs side="center">
+                <MaterialButton
+                    title={translateText("media.fit") + " (" + translateText($media[path || ""]?.fit === "blur" ? "media.blur_fill" : "media." + ($media[path || ""]?.fit || "contain")) + ")"}
+                    on:click={cycleFit}
+                >
+                    <Icon id="media_fit" white size={1.3} />
+                </MaterialButton>
+            </FloatingInputs>
+        {:else if type === "canva"}
+            <FloatingInputs side="center">
+                <MaterialButton title="preview._previous_slide" disabled={$outLocked || (background?.page || 1) <= 1} on:click={() => canvaNavigate(-1)}>
+                    <Icon id="previous" white size={1.3} />
+                </MaterialButton>
+
+                <p class="canva-page">{background?.page || 1}{background?.pageCount ? " / " + background.pageCount : ""}</p>
+
+                <MaterialButton title="preview._next_slide" disabled={$outLocked || (!!background?.pageCount && (background?.page || 1) >= background.pageCount)} on:click={() => canvaNavigate(1)}>
+                    <Icon id="next" white size={1.3} />
+                </MaterialButton>
             </FloatingInputs>
         {/if}
     {:else}
@@ -214,6 +273,15 @@
                 >
                     <Icon id="loop" white={!videoData.loop} size={1.2} />
                 </Button>
+                {#if background?.type !== "player"}
+                    <Button
+                        center
+                        title={translateText("media.fit") + " (" + translateText($media[path || ""]?.fit === "blur" ? "media.blur_fill" : "media." + ($media[path || ""]?.fit || "contain")) + ")"}
+                        on:click={cycleFit}
+                    >
+                        <Icon id="media_fit" white size={1.2} />
+                    </Button>
+                {/if}
                 <div class="volume-container" on:mouseenter={() => setHoverVolume(true)} on:mouseleave={() => setHoverVolume(false)}>
                     <Button
                         center
@@ -246,6 +314,28 @@
                     {/if}
                 </div>
             </span>
+        {:else if type === "image" || type === "camera"}
+            <span class="group">
+                <Button
+                    center
+                    title={translateText("media.fit") + " (" + translateText($media[path || ""]?.fit === "blur" ? "media.blur_fill" : "media." + ($media[path || ""]?.fit || "contain")) + ")"}
+                    on:click={cycleFit}
+                >
+                    <Icon id="media_fit" white size={1.2} />
+                </Button>
+            </span>
+        {:else if type === "canva"}
+            <span class="group">
+                <Button center title={translateText("preview._previous_slide")} disabled={$outLocked || (background?.page || 1) <= 1} on:click={() => canvaNavigate(-1)}>
+                    <Icon id="previous" white size={1.2} />
+                </Button>
+
+                <p class="canva-page">{background?.page || 1}{background?.pageCount ? " / " + background.pageCount : ""}</p>
+
+                <Button center title={translateText("preview._next_slide")} disabled={$outLocked || (!!background?.pageCount && (background?.page || 1) >= background.pageCount)} on:click={() => canvaNavigate(1)}>
+                    <Icon id="next" white size={1.2} />
+                </Button>
+            </span>
         {/if}
     {/if}
 {/if}
@@ -275,6 +365,15 @@
     .name:focus {
         outline: 2px solid var(--secondary);
         outline-offset: 2px;
+    }
+
+    .canva-page {
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+        font-size: 0.85em;
+        opacity: 0.8;
+        white-space: nowrap;
     }
 
     .volume-container {

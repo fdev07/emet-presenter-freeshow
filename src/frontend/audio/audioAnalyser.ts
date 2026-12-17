@@ -10,7 +10,6 @@ import { AudioPlayer } from "./audioPlayer"
 import { AudioProcessor, PitchShiftNode } from "./audioProcessor"
 import { initializeCompressor } from "./effects/audioCompressor"
 import { initializeDelay } from "./effects/audioDelay"
-import { connectAudioSourceToEqualizer, disconnectAudioSourceFromEqualizer, getConnectedSourceOutput, initializeEqualizer, setAutoInitializeCallback } from "./effects/audioEqualizer"
 import { initializeFilter } from "./effects/audioFilter"
 import { initializeLimiter } from "./effects/audioLimiter"
 import { initializeNoiseGate } from "./effects/audioNoiseGate"
@@ -30,6 +29,9 @@ export class AudioAnalyser {
     private static sources: { [key: string]: AudioNode } = {}
     private static processors: { [key: string]: PitchShiftNode } = {}
     private static gainNodes: { [key: string]: GainNode } = {}
+    private static sourceAnalysers: { [key: string]: AnalyserNode } = {}
+    private static spectrumAnalyser: AnalyserNode | null = null
+    static externalSpectrumData: Uint8Array | null = null  // received via IPC from output window
     private static timeDomainArray = new Uint8Array(256)
 
     // Expose the AudioContext for other audio systems to use the same context
@@ -40,14 +42,7 @@ export class AudioAnalyser {
         return this.ac
     }
 
-    // Set up auto-initialization for equalizer when first audio source connects
     static {
-        setAutoInitializeCallback(async () => {
-            await initializeEqualizer(this.getAudioContext(), async () => {
-                await this.refreshEqualizerConnections()
-            })
-        })
-
         playingAudio.subscribe(() => this.updateScales())
         playingVideos.subscribe(() => this.updateScales())
         videosData.subscribe(() => this.updateScales())
@@ -84,9 +79,7 @@ export class AudioAnalyser {
         this.initRecorder()
         this.customOutput(get(special).audioOutput)
 
-        const eqOutputNode = await connectAudioSourceToEqualizer(id, this.sources[id])
-
-        if (eqOutputNode && this.splitter) {
+        if (this.splitter) {
             const processor = AudioProcessor.createNode(this.ac)
             this.processors[id] = processor
 
@@ -96,8 +89,14 @@ export class AudioAnalyser {
             const initialVolume = audio instanceof HTMLMediaElement ? audio.volume : 1.0
             sourceGain.gain.setValueAtTime(initialVolume, this.ac.currentTime)
 
-            eqOutputNode.connect(sourceGain)
+            // clean signal path: source -> gain -> processor (no equalizer coloration)
+            this.sources[id].connect(sourceGain)
             sourceGain.connect(processor.input)
+            // tap analyser for per-source VU meter (does not affect signal)
+            const srcAnalyser = this.ac.createAnalyser()
+            srcAnalyser.fftSize = 256
+            sourceGain.connect(srcAnalyser)
+            this.sourceAnalysers[id] = srcAnalyser
             this.connectToSinks(processor)
 
             const mediaData = get(media)[id]
@@ -110,7 +109,7 @@ export class AudioAnalyser {
 
             console.log(`Audio source "${id}" connected (${this.channels} channels, volume: ${initialVolume})`)
         } else {
-            console.warn(`Failed to connect audio source "${id}" to equalizer`)
+            console.warn(`Failed to connect audio source "${id}": splitter not ready`)
         }
 
         // Detect true channel count in the background — upgrades the graph if the file
@@ -169,7 +168,7 @@ export class AudioAnalyser {
         if (!source) return
 
         const processor = this.processors[id]
-        const outputNode = processor || getConnectedSourceOutput(id) || source
+        const outputNode = processor || source
 
         this.recorderDeactivate()
         this.disconnectFromSinks(outputNode)
@@ -187,8 +186,11 @@ export class AudioAnalyser {
             delete this.gainNodes[id]
         }
 
-        // Disconnect from equalizer
-        disconnectAudioSourceFromEqualizer(id)
+        const srcAnalyser = this.sourceAnalysers[id]
+        if (srcAnalyser) {
+            try { srcAnalyser.disconnect() } catch (e) {}
+            delete this.sourceAnalysers[id]
+        }
 
         delete this.sources[id]
 
@@ -237,6 +239,14 @@ export class AudioAnalyser {
             this.splitter!.connect(analyser, channel)
             this.splitter!.connect(MERGER, channel, channel)
         })
+
+        // High-resolution spectrum analyser for EQ visualizer background
+        if (!this.spectrumAnalyser && this.splitter) {
+            this.spectrumAnalyser = this.ac.createAnalyser()
+            this.spectrumAnalyser.fftSize = 2048
+            this.spectrumAnalyser.smoothingTimeConstant = 0.7
+            this.splitter.connect(this.spectrumAnalyser, 0)
+        }
 
         AudioAnalyserMerger.init()
     }
@@ -293,14 +303,10 @@ export class AudioAnalyser {
         Object.keys(this.sources).forEach((id) => {
             try {
                 const source = this.sources[id]
-                if (!source) return
+                if (!source || !this.splitter) return
 
-                const eqOutputNode = getConnectedSourceOutput(id)
-                if (!eqOutputNode || !this.splitter) return
-
-                eqOutputNode.connect(this.splitter)
-                this.connectGain(eqOutputNode)
-                this.connectDestination(eqOutputNode)
+                const outputNode = this.processors[id] || this.gainNodes[id] || source
+                this.connectToSinks(outputNode)
             } catch (err) {
                 console.error(`Failed to reconnect source ${id}:`, err)
             }
@@ -522,6 +528,46 @@ export class AudioAnalyser {
         }
     }
 
+    // PER-SOURCE VU METER
+
+    static getSourceLevel(id: string): AudioChannel[] {
+        const analyser = this.sourceAnalysers[id]
+        const silent: AudioChannel = { dB: { value: AudioAnalyserMerger.dBmin } }
+        if (!analyser) return [silent, silent]
+
+        analyser.minDecibels = AudioAnalyserMerger.dBmin
+        analyser.maxDecibels = AudioAnalyserMerger.dBmax
+
+        const size = analyser.fftSize
+        const array = new Uint8Array(size)
+        analyser.getByteTimeDomainData(array)
+
+        let sumOfSquares = 0
+        for (let i = 0; i < size; i++) {
+            const v = (array[i] - 128) / 128
+            sumOfSquares += v * v
+        }
+        const rms = Math.sqrt(sumOfSquares / size)
+        const dB = 20 * Math.log10(rms || 0.0001)
+        const level: AudioChannel = { dB: { value: dB } }
+        return [level, level] // mono tap → same value for L and R
+    }
+
+    static getSpectrumData(): Uint8Array {
+        if (this.spectrumAnalyser) {
+            const buf = new Uint8Array(this.spectrumAnalyser.frequencyBinCount)
+            this.spectrumAnalyser.getByteFrequencyData(buf)
+            // Use local data if the main window has any audio signal
+            if (buf.some((v) => v > 10)) return buf
+        }
+        // Fall back to spectrum data piped from the output window (for video audio)
+        return this.externalSpectrumData ?? new Uint8Array(0)
+    }
+
+    static get spectrumFftSize(): number {
+        return this.spectrumAnalyser?.fftSize ?? 2048
+    }
+
     // CHANNEL
 
     static getChannelsVolume() {
@@ -570,64 +616,5 @@ export class AudioAnalyser {
 
     static getAnalysers() {
         return this.analysers
-    }
-
-    // Refresh all audio connections through equalizer (called when equalizer is re-initialized)
-    static async refreshEqualizerConnections() {
-        console.log("Refreshing all audio connections through new equalizer instance")
-
-        // Get all current source IDs
-        const sourceIds = Object.keys(this.sources)
-
-        if (sourceIds.length === 0) {
-            console.log("No audio sources to refresh")
-            return
-        }
-
-        // For each source, seamlessly switch to new equalizer without audio interruption
-        for (const id of sourceIds) {
-            const source = this.sources[id]
-            if (source) {
-                try {
-                    // Get the old equalizer output node before disconnecting
-                    const oldConnection = getConnectedSourceOutput(id)
-
-                    // Disconnect from old equalizer (but keep analysis connections alive)
-                    disconnectAudioSourceFromEqualizer(id)
-
-                    // Immediately connect to new equalizer to minimize audio gap
-                    const newEqOutputNode = await connectAudioSourceToEqualizer(id, source)
-
-                    if (newEqOutputNode) {
-                        // Disconnect old analysis connections if they exist
-                        if (oldConnection && this.splitter) {
-                            try {
-                                oldConnection.disconnect(this.splitter)
-                                this.disconnectGain(oldConnection)
-                                this.disconnectDestination(oldConnection)
-                            } catch (err) {
-                                // Old connections might not exist, that's fine
-                            }
-                        }
-
-                        // Connect new equalizer output to analysis chain
-                        if (this.splitter) {
-                            const processor = this.processors[id]
-                            const outputNode = processor || newEqOutputNode
-
-                            if (processor) {
-                                newEqOutputNode.connect(processor.input)
-                            }
-
-                            this.connectToSinks(outputNode)
-                        }
-
-                        console.log(`Seamlessly switched equalizer connection for audio source: ${id}`)
-                    }
-                } catch (err) {
-                    console.error(`Failed to refresh equalizer connection for ${id}:`, err)
-                }
-            }
-        }
     }
 }

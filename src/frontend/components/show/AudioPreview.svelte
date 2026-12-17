@@ -3,6 +3,7 @@
     import { AudioAnalyser } from "../../audio/audioAnalyser"
     import { clearAudio } from "../../audio/audioFading"
     import { AudioPlayer } from "../../audio/audioPlayer"
+    import { createWaveform } from "../../audio/audioWaveform"
     import { focusMode, media, outLocked, playingAudio } from "../../stores"
     import { triggerClickOnEnterSpace } from "../../utils/clickable"
     import Icon from "../helpers/Icon.svelte"
@@ -70,6 +71,25 @@
     function setSliderValue(e: any) {
         sliderValue = e.target.value
     }
+
+    // static waveform (volume/amplitude over time) drawn along the timeline.
+    // two layers: a dimmed base + an accent copy clipped to the played portion.
+    let waveBaseElem: HTMLElement | undefined
+    let waveFillElem: HTMLElement | undefined
+    let waveformPath = ""
+    $: if (waveBaseElem && waveFillElem && path && !isMic) renderWaveform(path)
+    // reset when the timeline unmounts (e.g. switching to a mic) or audio clears, so it re-renders on return
+    $: if (!waveBaseElem || !waveFillElem || isMic || !path) waveformPath = ""
+    function renderWaveform(p: string) {
+        if (waveformPath === p) return
+        waveformPath = p
+        // audioWaveform caches the decoded data per path, so the second call doesn't re-decode
+        createWaveform(waveBaseElem!, p, { type: "bars" })
+        createWaveform(waveFillElem!, p, { type: "bars" })
+    }
+
+    $: previewTime = sliderValue !== null ? Number(sliderValue) : currentTime
+    $: progressPercent = duration ? Math.min(100, Math.max(0, (previewTime / duration) * 100)) : 0
 
     let mediaElem: HTMLElement | undefined
     let canvas: HTMLCanvasElement | undefined
@@ -190,7 +210,15 @@
                 </span>
             {/if}
 
-            <Slider disabled={isMic} value={currentTime} max={duration} on:input={setSliderValue} on:change={setTime} />
+            <div class="timeline">
+                {#if !isMic}
+                    <div class="waveform-base" bind:this={waveBaseElem}></div>
+                    <div class="waveform-progress" style="clip-path: inset(0 {100 - progressPercent}% 0 0);">
+                        <div class="waveform-fill" bind:this={waveFillElem}></div>
+                    </div>
+                {/if}
+                <Slider disabled={isMic} value={currentTime} max={duration} on:input={setSliderValue} on:change={setTime} />
+            </div>
 
             <span style={isMic ? "opacity: 0.5;" : fullLength || !currentTime ? "" : "color: var(--secondary)"} role="button" tabindex="0" on:click={() => (fullLength = !fullLength)} on:keydown={triggerClickOnEnterSpace}>
                 {#if !isMic && fullLength}
@@ -298,5 +326,50 @@
     span[role="button"]:focus {
         outline: 2px solid var(--secondary);
         outline-offset: 2px;
+    }
+
+    /* timeline with volume waveform behind the seek slider */
+    .timeline {
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        height: 34px;
+    }
+    .waveform-base,
+    .waveform-progress {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+    }
+    .waveform-fill {
+        position: absolute;
+        inset: 0;
+    }
+    .waveform-base,
+    .waveform-fill {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        overflow: hidden;
+    }
+    .timeline :global(.wave-bar) {
+        min-height: 2px;
+        border-radius: 1px;
+    }
+    .waveform-base :global(.wave-bar) {
+        background: var(--primary-lighter);
+        opacity: 0.5;
+    }
+    .waveform-fill :global(.wave-bar) {
+        background: var(--secondary);
+    }
+    .timeline :global(input) {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: transparent !important;
     }
 </style>

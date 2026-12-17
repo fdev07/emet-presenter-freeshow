@@ -4,7 +4,7 @@ const path = require("path")
 // This script runs server builds in watch mode
 console.log("Starting server watch mode...")
 
-const servers = ["remote", "stage", "controller", "output_stream"]
+const servers = ["remote", "stage", "stagetimer", "controller", "output_stream"]
 const viteConfig = "config/building/vite.config.servers.mjs"
 const processes = []
 

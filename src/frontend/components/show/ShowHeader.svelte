@@ -158,7 +158,7 @@
                 {#if currentShow.origin === "powerpoint"}
                     <div class="DIVIDER"></div>
 
-                    <MaterialButton title="actions.ppt_to_pdf_tip" on:click={() => sendMain(Main.LIBREOFFICE_CONVERT, { type: "powerpoint" })}>
+                    <MaterialButton title="actions.ppt_to_pdf_tip" on:click={() => sendMain(Main.LIBREOFFICE_CONVERT, { type: "powerpoint", importMode: "pdf" })}>
                         <Icon id="image" white />
                         <p><T id="actions.ppt_to_pdf" /></p>
                     </MaterialButton>

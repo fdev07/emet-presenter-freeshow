@@ -62,6 +62,8 @@
     export let centerPreview = false
     export let revealed = -1
     export let styleIdOverride = ""
+    export let templateIdOverride = ""
+    export let templateContextOverride: "show" | "scripture" | "hymnal" | "timer" | "" = ""
     // expose an optional key so parents can track autosize readiness per item
     export let autoSizeKey = ""
     export let updateDynamicValues = true
@@ -205,6 +207,8 @@
     })()
     // scripture slides can come from drawer preview or a stored show reference
     $: isScriptureContext = (() => {
+        if (templateContextOverride === "hymnal" || templateContextOverride === "timer") return false
+        if (templateContextOverride === "scripture") return true
         if (ref?.id === "scripture" || ref?.showId === "temp") return true
         return (showReference?.type || "") === "scripture"
     })()
@@ -245,6 +249,9 @@
     }
 
     $: resolvedTemplateId = (() => {
+        // scripture/hymnal: per-output style override beats the template sent with the slide (keep in sync with getStyleTemplate)
+        if (isScriptureContext && styleScriptureTemplateId) return resolveTemplate(styleScriptureTemplateId)
+        if (templateIdOverride) return templateIdOverride
         if (ref?.type === "template" && ref.id) return ref.id
         if (ref?.type === "overlay") return ""
         if (slideData?.settings?.template) return slideData.settings.template

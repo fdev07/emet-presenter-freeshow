@@ -6,12 +6,9 @@
     import { encodeFilePath } from "../../helpers/media"
 
     export let slide
-    export let currentStyle
     export let transition: Transition
 
     $: path = slide.id
-    $: console.log(currentStyle)
-
     GlobalWorkerOptions.workerSrc = "./assets/pdf.worker.min.mjs"
 
     let canvasElem: HTMLCanvasElement | undefined
@@ -32,6 +29,7 @@
             if (loadingTask) loadingTask.destroy()
             loadingTask = getDocument(encodeFilePath(path))
             loadedDoc = await loadingTask.promise
+            loadedPath = path
         }
         if (!loadedDoc) return
 

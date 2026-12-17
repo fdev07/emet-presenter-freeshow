@@ -11,7 +11,7 @@ import { removeTemplatesFromShow } from "./show"
 import { _show } from "./shows"
 
 // override previous history
-const override = ["textAlign", "textStyle", "deleteItem", "setItems", "setStyle", "slideStyle", "STAGE"]
+const override = ["textAlign", "textStyle", "deleteItem", "setItems", "setStyle", "slideStyle", "slideCode", "STAGE"]
 
 export function historyAwait(s: string[], obj: History) {
     loadShows(s)
@@ -80,6 +80,13 @@ export function history(obj: History, shouldUndo: null | boolean = null) {
                     style: _show(showID)
                         .slides([obj.location?.slide || ""])
                         .set({ key: "settings", value: obj.newData.style })
+                }
+                break
+            case "slideCode":
+                old = {
+                    code: _show(showID)
+                        .slides([obj.location?.slide || ""])
+                        .set({ key: "code", value: obj.newData.code })
                 }
                 break
             case "slide":

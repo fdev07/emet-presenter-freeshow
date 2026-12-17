@@ -83,6 +83,18 @@ export function addItem(type: ItemType, id: string | null = null, options: any =
         })
         newData.style = styleString
     } else if (type === "mirror") newData.mirror = {}
+    else if (type === "output_window") {
+        newData.outputWindow = { id: options.outputWindow?.id || "" }
+
+        // 16:9 box, centered in the lower part of the canvas
+        let style = getStyles(newData.style)
+        style = { ...style, width: "1120px", height: "630px", left: "400px", top: "380px" }
+        let styleString = ""
+        Object.entries(style).forEach(([key, value]) => {
+            styleString += `${key}: ${value};`
+        })
+        newData.style = styleString
+    }
     else if (type === "media") newData.src = options.src || ""
     else if (type === "variable") newData.variable = { id: "" }
     else if (type === "slide_tracker") newData.auto = true

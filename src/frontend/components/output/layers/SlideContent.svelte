@@ -413,6 +413,8 @@
                 {styleIdOverride}
                 autoSizeKey={createAutoSizeKey(item, index)}
                 updateDynamicValues={!isClearing}
+                templateIdOverride={current.outSlide?.templateId}
+                templateContextOverride={current.outSlide?.templateContext}
             />
         {:else}
             <!-- Transitioning item: render with animation wrapper inside {#key} -->
@@ -439,6 +441,8 @@
                             {styleIdOverride}
                             autoSizeKey={createAutoSizeKey(item, index)}
                             updateDynamicValues={!isClearing}
+                            templateIdOverride={customOut?.templateId}
+                            templateContextOverride={customOut?.templateContext}
                         />
                     </SlideItemTransition>
                 {/if}
@@ -450,7 +454,7 @@
 {#if precomputeTargets.length}
     <div class="autosize-precompute" aria-hidden="true">
         {#each precomputeTargets as target (target.key)}
-            <Textbox item={target.item} {ratio} {outputId} outputStyle={currentStyle} {mirror} {preview} {styleIdOverride} ref={{ type: "show", showId: outSlide?.id, slideId: currentSlide?.id, id: currentSlide?.id || "", layoutId: outSlide?.layout }} autoSizeKey={target.key} on:autosizeReady={handlePrecomputeReady} updateDynamicValues={!isClearing} />
+            <Textbox item={target.item} {ratio} {outputId} outputStyle={currentStyle} {mirror} {preview} {styleIdOverride} ref={{ type: "show", showId: outSlide?.id, slideId: currentSlide?.id, id: currentSlide?.id || "", layoutId: outSlide?.layout }} autoSizeKey={target.key} on:autosizeReady={handlePrecomputeReady} updateDynamicValues={!isClearing} templateIdOverride={outSlide?.templateId} templateContextOverride={outSlide?.templateContext} />
         {/each}
     </div>
 {/if}

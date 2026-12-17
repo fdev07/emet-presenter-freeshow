@@ -100,6 +100,7 @@ export type SelectIds =
     | "camera"
     | "microphone"
     | "player"
+    | "web"
     | "scripture"
     | "timer"
     | "global_timer"
@@ -201,6 +202,7 @@ export interface MediaStyle {
     cropping?: Partial<Cropping>
 
     ignoreLayer?: boolean // foreground background type
+    linkedTimerId?: string // associated timer to start when played
 }
 
 export type AudioType = "music" | "effect"
@@ -399,6 +401,7 @@ export type Popups =
     | "timecode"
     | "drawer_search_options"
     | "template_info"
+    | "select_media"
 
 export type DefaultProjectNames = "date" | "today" | "sunday" | "week" | "custom" | "blank"
 

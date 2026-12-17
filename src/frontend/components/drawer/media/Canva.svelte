@@ -37,11 +37,14 @@
         const key = category?.key || ""
         if (!key.startsWith("presentation:")) return null
 
-        const designId = key.replace("presentation:", "")
+        const parts = key.replace("presentation:", "").split(":")
+        const designId = parts[0]
+        const slug = parts[1] || ""
         if (!designId) return null
 
         return {
             designId,
+            slug,
             presentationName: category?.name || "Untitled presentation",
             slideCount: (category as any)?.slideCount,
             thumbnail: category?.thumbnail,
@@ -51,11 +54,18 @@
 
     function getContentCategory(item: ContentFile & { isPresentation?: boolean; slideCount?: number }) {
         if (!item.isPresentation || !item.mediaId) return null
+        let slug = ""
+        if (item.url) {
+            const match = item.url.match(/\/design\/([^/]+)\/([^/]+)\/view/)
+            if (match) {
+                slug = match[2]
+            }
+        }
         return {
             name: item.name || "Untitled presentation",
             thumbnail: item.thumbnail,
             slideCount: item.slideCount,
-            key: `presentation:${item.mediaId}`
+            key: `presentation:${item.mediaId}${slug ? ":" + slug : ""}`
         } as ContentLibraryCategory & { slideCount?: number }
     }
 

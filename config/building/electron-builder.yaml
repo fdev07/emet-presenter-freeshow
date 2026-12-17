@@ -1,6 +1,6 @@
 appId: app.freeshow
-productName: FreeShow
-artifactName: FreeShow-${version}-${arch}.${ext}
+productName: Emet Presenter
+artifactName: Emet-Presenter-${version}-${arch}.${ext}
 
 # WIDEVINE
 # Use castlabs electron builds to get widevine support
@@ -17,12 +17,21 @@ files:
     - "!**/node_modules/{@types,typescript}/**"
     - "!**/node_modules/**/*.pdb"
     - "!**/node_modules/**/obj/**"
+    # Grandiose copies the NDI SDK library needed at runtime into
+    # build/Release. Packaging the source SDK copies as well makes codesign
+    # re-sign the same universal dylib several times and can trigger an
+    # internal Code Signing subsystem error on macOS.
+    - "!node_modules/grandiose/ndi/**"
 
 extraResources:
     - from: node_modules/slideshow/
       to: slideshow
       filter:
           - connector-*
+    # FFmpeg integrado: findFfmpeg() lo busca en process.resourcesPath,
+    # así el descargador de video funciona sin instalar nada en la otra PC
+    - from: node_modules/ffmpeg-static/ffmpeg
+      to: ffmpeg
 
 # windows
 
@@ -32,6 +41,8 @@ win:
     asarUnpack:
         - "**/node_modules/macadam/**/*.node"
         - "**/node_modules/libspotifyctl/**/*"
+        - "**/node_modules/sharp/**"
+        - "**/node_modules/@img/**"
     azureSignOptions:
         publisherName: Live Church Solutions
         endpoint: https://wus2.codesigning.azure.net/
@@ -45,6 +56,8 @@ linux:
         - "**/node_modules/grandiose/**"
         - "**/node_modules/macadam/**/*.node"
         - "**/node_modules/libltc-wrapper/**/*"
+        - "**/node_modules/sharp/**"
+        - "**/node_modules/@img/**"
     category: AudioVideo
     target:
         - AppImage
@@ -64,6 +77,8 @@ mac:
     icon: build/public/icon.png
     asarUnpack:
         - "**/node_modules/macadam/**/*.node"
+        - "**/node_modules/sharp/**"
+        - "**/node_modules/@img/**"
     target:
         - target: dmg
           arch:

@@ -22,3 +22,6 @@ test-results/
 *.ipr
 *.iws
 .serena
+/dist-*/
+.fuse_hidden*
+*.timestamp-*.mjs

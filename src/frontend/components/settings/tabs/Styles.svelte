@@ -120,6 +120,7 @@
 
     $: templateOverride = currentStyle.template || ""
     $: templateOverrideScripture = currentStyle.templateScripture || ""
+    $: templateOverrideHymnal = currentStyle.templateHymnal || ""
     $: scriptureTemplateLabel = currentStyle.templateScripture ? $templates[currentStyle.templateScripture || ""]?.name : currentStyle.templateScripture_2 ? $templates[currentStyle.templateScripture_2 || ""]?.name + " (2)" : currentStyle.templateScripture_3 ? $templates[currentStyle.templateScripture_3 || ""]?.name + " (3)" : currentStyle.templateScripture_4 ? $templates[currentStyle.templateScripture_4 || ""]?.name + " (4)" : ""
 
     function editTemplate(id: string) {
@@ -215,6 +216,13 @@
     <MaterialPopupButton id="scripture" label="settings.override_scripture_with_template" disabled={!activeLayers.includes("slide")} value={templateOverrideScripture || currentStyle.templateScripture_2 || currentStyle.templateScripture_3 || currentStyle.templateScripture_4} name={scriptureTemplateLabel} popupId="select_template" icon="templates" on:change={updateScriptureTemplate} allowEmpty />
     {#if templateOverrideScripture && $templates[templateOverrideScripture]}
         <MaterialButton title="titlebar.edit" icon="edit" on:click={() => editTemplate(templateOverrideScripture)} />
+    {/if}
+</InputRow>
+
+<InputRow>
+    <MaterialPopupButton id="hymnal" data={{ previewContext: "hymnal" }} label="settings.override_hymnal_with_template" disabled={!activeLayers.includes("slide")} value={templateOverrideHymnal} name={$templates[templateOverrideHymnal]?.name} popupId="select_template" icon="templates" on:change={(e) => updateStyle(e.detail?.value ?? e.detail, "templateHymnal")} allowEmpty />
+    {#if templateOverrideHymnal && $templates[templateOverrideHymnal]}
+        <MaterialButton title="titlebar.edit" icon="edit" on:click={() => editTemplate(templateOverrideHymnal)} />
     {/if}
 </InputRow>
 

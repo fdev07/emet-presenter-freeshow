@@ -263,8 +263,7 @@ export class SpectrumAnalyzer {
         const frequencyResolution = sampleRate / fftSize
         const totalBins = this.smoothedFrequencyData.length
 
-        // Use SAME logarithmic frequency distribution as AudioEqualizer component
-        // This ensures perfect alignment with the frequency grid
+        // logarithmic frequency distribution for even visual spacing of the spectrum bars
         const logMin = Math.log10(this.minFreq)
         const logMax = Math.log10(maxDisplayFreq)
 
@@ -272,7 +271,6 @@ export class SpectrumAnalyzer {
             const x = i * barWidth
 
             // Calculate frequency for this bar using pure logarithmic scale
-            // (matching AudioEqualizer's getFreqX/getXFreq functions)
             const logProgress = i / this.numBars
             const logFreq = logMin + logProgress * (logMax - logMin)
             const frequency = Math.pow(10, logFreq)
@@ -346,7 +344,7 @@ export class SpectrumAnalyzer {
     }
 
     /**
-     * Convert frequency to X position using logarithmic scale (matches AudioEqualizer)
+     * Convert frequency to X position using logarithmic scale
      */
     public frequencyToX(frequency: number, canvasWidth: number): number {
         const logMin = Math.log10(this.minFreq)
@@ -356,7 +354,7 @@ export class SpectrumAnalyzer {
     }
 
     /**
-     * Convert X position to frequency using logarithmic scale (matches AudioEqualizer)
+     * Convert X position to frequency using logarithmic scale
      */
     public xToFrequency(x: number, canvasWidth: number): number {
         const logMin = Math.log10(this.minFreq)

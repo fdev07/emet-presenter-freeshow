@@ -20,6 +20,7 @@
         "show": "Show",
         "project": "Project",
         "template": "Template",
+        "template_code": "Template code",
         "action": "Action",
         "theme": "Theme",
         "clipboard": "Clipboard",
@@ -294,7 +295,9 @@
         "_title_settings": "Settings",
         "_title_display": "Present",
         "_title_display_stop": "Stop presentation",
-        "again_confirm": "Click again to confirm"
+        "again_confirm": "Click again to confirm",
+        "audio": "Audio",
+        "_title_audio": "Audio mixer"
     },
     "empty": {
         "general": "Nothing here",
@@ -346,7 +349,10 @@
         "video_unavailable": "Getting video unavailable? The creator has disabled embeds on the video.",
         "folder_exists": "This folder does already exist",
         "uri": "Could not parse the audio name, please rename the file",
-        "ip": "Could not get the IP-address of your device, go to the computer Wi-Fi settings to find your local IPv4 address."
+        "ip": "Could not get the IP-address of your device, go to the computer Wi-Fi settings to find your local IPv4 address.",
+        "libreoffice_not_found": "Microsoft PowerPoint is not available and LibreOffice is not installed or could not be found.",
+        "powerpoint_pdf_conversion": "The presentation could not be converted to PDF.",
+        "powerpoint_pdf_engines_failed": "Microsoft PowerPoint could not export the PDF and LibreOffice could not complete the fallback. On macOS, allow Emet Presenter to control Microsoft PowerPoint in System Settings > Privacy & Security > Automation, or verify the presentation and LibreOffice installation."
     },
     "meta": {
         "number": "Number",
@@ -427,7 +433,8 @@
         "triggers": "Triggers",
         "templates": "Templates",
         "web": "Web",
-        "search_tip": "Drawer content search"
+        "search_tip": "Drawer content search",
+        "hymnal": "Hymnal"
     },
     "category": {
         "all": "All",
@@ -545,7 +552,7 @@
         "timecode": "Timecode",
         "drawer_search_options": "Search options",
         "template_info": "Template info",
-        "initialize": "Welcome to FreeShow",
+        "initialize": "Welcome to Emet Presenter",
         "unsaved": "Are you sure you want to quit?",
         "cancel": "Cancel",
         "continue": "Continue",
@@ -593,7 +600,15 @@
         "midi_no_project": "Received trigger to change project, but no project found at index:",
         "midi_no_show": "Received trigger to start slide, but no show active.",
         "midi_no_slide": "Received trigger to start slide, but no slide found at index:",
-        "midi_no_velocity": "Received MIDI signal, but no velocity, defaults to first index."
+        "midi_no_velocity": "Received MIDI signal, but no velocity, defaults to first index.",
+        "powerpoint_pdf_exported": "PDF created with Microsoft PowerPoint.",
+        "powerpoint_pdf_fallback": "PowerPoint could not export the PDF. Trying LibreOffice...",
+        "libreoffice_pdf_exported": "PDF created with LibreOffice."
+    },
+    "canva": {
+        "present_live": "Present live",
+        "login": "Log in to Canva",
+        "from_link": "Present from a link"
     },
     "new": {
         "create": "Create new",
@@ -709,8 +724,12 @@
         "import_project_file": "Found a new project file. Would you like to import it?",
         "pdf_single_page": "Render as one document",
         "convert_to_images": "Convert to images",
+        "powerpoint_pdf": "High-quality PDF (recommended)",
+        "powerpoint_pdf_tip": "Keeps each slide sharp and visually faithful. Static and not editable. Uses Microsoft PowerPoint when available, with LibreOffice as fallback.",
+        "powerpoint_editable": "Editable presentation",
+        "powerpoint_editable_tip": "Converts PowerPoint elements into FreeShow items. Some formatting may change.",
         "ppt_to_pdf": "View as visual slides",
-        "ppt_to_pdf_tip": "Re-import this PowerPoint as PDF to see actual slide visuals (requires LibreOffice)",
+        "ppt_to_pdf_tip": "Re-import this PowerPoint as a high-quality static PDF (PowerPoint preferred, LibreOffice fallback)",
         "converting": "Converting...",
         "closing": "Closing app...",
         "remove_template_from_show": "Remove template from show",
@@ -1026,6 +1045,7 @@
         "background_media": "Background media",
         "overlay_content": "Add overlay content",
         "different_first_template": "Custom template on first slide",
+        "hide_hymn_title": "Hide hymn title slides (lower thirds)",
         "max_lines_per_slide": "Max lines per slide",
         "break_long_lines": "Break long lines",
         "break_long_lines_tip": "Break line if longer than the set words",
@@ -1146,6 +1166,7 @@
         "screen": "Screen",
         "video": "Video",
         "mirror": "Mirror",
+        "output_window": "Output window",
         "clock": "Clock",
         "events": "Events",
         "weather": "Weather",
@@ -1210,7 +1231,31 @@
         "edit": "Edit",
         "create": "Create",
         "line": "Line",
-        "mask": "Mask"
+        "mask": "Mask",
+        "designs": "Timer designs",
+        "design_help": "This design is used when sending the timer directly to an output.",
+        "choose_design": "Choose a design",
+        "design_minimal": "Minimal",
+        "design_bar": "Bar",
+        "design_ring": "Ring",
+        "design_particles": "Particles",
+        "images": "Images",
+        "background_image": "Background image",
+        "particle_image": "Particle image",
+        "particle_help": "The image is cropped into large particles that disappear as time runs out.",
+        "live_preview": "Live preview",
+        "template_editor": "HTML / CSS template",
+        "template_library": "Timer templates",
+        "global_template_help": "The selected template is used by every timer in the list.",
+        "auto_saved": "Auto saved",
+        "variables": "Variables",
+        "variables_help": "Click to insert",
+        "css_variables_help": "In CSS you can also use --timer-progress, --timer-color, --timer-seconds, and --timer-background-image.",
+        "select_for_design": "Select a timer",
+        "select_for_design_help": "Click a timer in the list to edit its HTML and CSS template.",
+        "adjust_amount": "Choose timer adjustment amount",
+        "subtract_time": "Subtract {} seconds",
+        "add_time": "Add {} seconds"
     },
     "clock": {
         "type": "Type",
@@ -1340,6 +1385,7 @@
         "all_lines": "All lines",
         "override_with_template": "Override slide with template",
         "override_scripture_with_template": "Override scripture with template",
+        "override_hymnal_with_template": "Override hymnal with template",
         "overrided_value": "A template might override this value",
         "active_layers": "Active layers",
         "window": "Window",
@@ -1434,7 +1480,8 @@
         "reduced": "Reduced",
         "full": "Full",
         "section_trigger_action": "Trigger action when navigating presentation to a section",
-        "rss": "RSS"
+        "rss": "RSS",
+        "active_output": "Active output"
     },
     "output": {
         "state_inactive": "Inactive",
@@ -1727,5 +1774,15 @@
         "translation_description_multiline": "Adds all languages in a single textbox in alternating lines. (Like in Songbeamer)",
         "translation_description_textboxes": "Adds every language as a separate textbox to the slide.",
         "translation_description_layouts": "Creates a unique set of slides and a layout for every language."
+    },
+    "web": {
+        "add_link": "Add web link",
+        "format": "Format",
+        "width": "Width",
+        "height": "Height",
+        "send_to_output": "Send to output",
+        "go": "Go",
+        "forward": "Forward",
+        "refresh": "Refresh"
     }
 }

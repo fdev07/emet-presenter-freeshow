@@ -7,11 +7,13 @@
     import { getStyles } from "../helpers/style"
     import Clock from "../system/Clock.svelte"
     import Captions from "./views/Captions.svelte"
+    import CustomTemplateItem from "./views/CustomTemplateItem.svelte"
     import DynamicEvents from "./views/DynamicEvents.svelte"
     import IconItem from "./views/IconItem.svelte"
     import ListView from "./views/ListView.svelte"
     import MediaItem from "./views/MediaItem.svelte"
     import Mirror from "./views/Mirror.svelte"
+    import OutputWindow from "./views/OutputWindow.svelte"
     import SlideProgress from "./views/SlideProgress.svelte"
     import Timer from "./views/Timer.svelte"
     import Variable from "./views/Variable.svelte"
@@ -82,7 +84,9 @@
     $: variableStyleString = typeof item.style === "string" ? (item.style.includes("font-size") && item.style.split("font-size:")[1].trim()[0] !== "0" ? "" : `font-size: ${edit ? autoSize : fontSize}px;`) : ""
 </script>
 
-{#if item.type === "media"}
+{#if item.customTemplate}
+    <CustomTemplateItem {item} />
+{:else if item.type === "media"}
     <MediaItem id="{ref.showId}_{ref.slideId}" {item} {outputId} slideRef={{ ...ref, slideIndex }} {preview} {mirror} {edit} {cropPreviewMode} />
 {:else if item.type === "web"}
     <Website src={item.web?.src || ""} navigation={!edit && !item.web?.noNavigation} clickable={!edit && $currentWindow === "output"} {ratio} />
@@ -105,6 +109,8 @@
     {#if !isMirrorItem}
         <Mirror {item} {ref} {ratio} index={slideIndex} {edit} />
     {/if}
+{:else if item.type === "output_window"}
+    <OutputWindow {item} {outputId} {edit} />
 {:else if item.type === "visualizer"}
     <Visualizer {item} {preview} {edit} />
 {:else if item.type === "captions"}

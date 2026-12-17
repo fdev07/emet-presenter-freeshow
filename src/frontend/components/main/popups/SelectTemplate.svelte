@@ -17,6 +17,7 @@
 
     let revert = $popupData.revert
     let allowEmpty = !!$popupData.allowEmpty
+    let previewContext = $popupData.previewContext || ""
 
     $: hideIds = $popupData.hideIds || []
     $: sortedTemplates = sortByName(keysToID($templates).filter((a) => !hideIds.includes(a.id) && a?.settings?.mode !== "text"))
@@ -165,7 +166,7 @@
 
             {#each templatesList as template, i}
                 <Card preview={!!(searchValue.length && i === 0)} active={value === template.id} label={template.name} color={template.color} {resolution} on:click={() => selectTemplate(template)}>
-                    <TemplateSlide templateId={template.id} {template} preview />
+                    <TemplateSlide templateId={template.id} {template} {previewContext} preview />
                 </Card>
             {/each}
         </div>

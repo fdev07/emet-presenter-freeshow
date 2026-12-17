@@ -1,5 +1,6 @@
 import type { AutosizeTypes } from "../frontend/components/edit/scripts/autosize"
 import type { Input } from "./Input"
+import type { MediaFit } from "./Main"
 import type { Animation } from "./Output"
 import type { Cropping, Resolution } from "./Settings"
 
@@ -96,6 +97,8 @@ export interface Slide {
     items: Item[]
     timeline?: Timeline
 
+    code?: TemplateCode // per-slide HTML/CSS/JS layer (overrides the assigned template's code)
+
     customDynamicValues?: { [key: string]: string | [string, string][] } // used for scripture slides
 }
 
@@ -118,6 +121,8 @@ export interface Item {
     clock?: Clock
     events?: DynamicEvent
     type?: ItemType
+    customTemplate?: CustomTemplateItemData // custom HTML/CSS/JS template rendering (scripture, hymnal, ...)
+    outputWindow?: { id?: string } // "output_window" item: live mirror of another output inside this one
     decoration?: boolean // ppt imported shapes & scripture items (no selection directly)
     mirror?: Mirror
     src?: string // media item path
@@ -137,7 +142,12 @@ export interface Item {
     actions?: any // showTime | hideTime | transition
     clickReveal?: boolean
     lineReveal?: boolean
-    chords?: { enabled?: boolean; color?: string; size?: number; offsetY?: number }
+    chords?: {
+        enabled?: boolean
+        color?: string
+        size?: number
+        offsetY?: number
+    }
     scrolling?: Scrolling
     button?: { press?: string; release?: string } // click actions
     weather?: Weather
@@ -182,6 +192,7 @@ export interface Timer {
     id?: string
     name: string
     type: "counter" | "clock" | "event"
+    order?: number
     viewType?: "time" | "line" | "circle"
     circleMask?: boolean
     showHours?: boolean // use just minutes or minutes and hours
@@ -201,10 +212,36 @@ export interface Timer {
     overflowColor?: string
     overflowFlash?: boolean
 
+    visual?: TimerVisual
+
     tags?: string[]
 
     // format?: string
     // paused?: boolean
+}
+
+export type TimerVisualPreset = "minimal" | "bar" | "ring" | "particles"
+
+export interface TimerVisual {
+    preset?: TimerVisualPreset
+    backgroundImage?: string
+    particleImage?: string
+    html?: string
+    css?: string
+    js?: string
+}
+
+// custom HTML/CSS/JS template snapshot embedded in an output item,
+// so the output window renders it without depending on store sync
+export interface CustomTemplateItemData {
+    area: string // "scripture" | "hymnal" | ...
+    visual: { html?: string; css?: string; js?: string; backgroundImage?: string }
+    values: { [key: string]: string }
+    dataset?: { [key: string]: string }
+    tokens?: string[]
+    apiName?: string
+    /** ms after which timers/animation frames of the template JS are stopped (thumbnails/previews). 0 = never */
+    freezeAfter?: number
 }
 
 export interface Clock {
@@ -309,7 +346,13 @@ export interface TimelineAction {
     name: string
     color?: string
     type: string // "action" | "slide" | "show" | "audio" | "style"
-    easing?: { type?: "cubic-bezier"; x1: number; y1: number; x2: number; y2: number }
+    easing?: {
+        type?: "cubic-bezier"
+        x1: number
+        y1: number
+        x2: number
+        y2: number
+    }
 
     data: {
         id?: string // slide/action/show
@@ -501,6 +544,7 @@ export interface Overlays {
 }
 export interface Overlay {
     isDefault?: boolean
+    quickTimer?: boolean
     name: string
     color: null | string
     category: null | string
@@ -522,7 +566,14 @@ export interface Template {
     category: null | string
     modified?: number // cloud sync
     settings?: TemplateSettings
+    /** Optional full-canvas HTML/CSS/JS layer owned by this native template. */
+    code?: TemplateCode
     items: Item[]
+}
+export interface TemplateCode {
+    html?: string
+    css?: string
+    js?: string
 }
 export interface TemplateStyleOverride {
     id: string
@@ -541,12 +592,15 @@ export interface TemplateSettings {
     breakLongLines?: number | string // auto break lines if longer than set words
     actions?: any[]
     styleOverrides?: TemplateStyleOverride[]
+    /** Hymnal: render nothing on the title/cover slides (useful for lower thirds outputs) */
+    hideHymnTitle?: boolean
 }
 
 // output
 
 export interface OutBackground {
     id?: ID
+    slug?: string
     path?: string
     name?: string
     type?: MediaType
@@ -559,11 +613,17 @@ export interface OutBackground {
     softLoop?: number
     // media
     filter?: string
+    fit?: MediaFit | ""
     flipped?: boolean
     flippedY?: boolean
     title?: string // player
     cameraGroup?: string // camera
     folderPath?: string // project media folder
+    page?: number // canva embed current page
+    pageCount?: number // canva embed total pages
+    url?: string // web page embed url
+    controlContentsId?: number // web: webContents id of the interactive control view mirrored to the output
+    cloneSourceId?: string // linked/cloned output source
 
     ignoreLayer?: boolean // foreground background type
 }
@@ -590,6 +650,8 @@ export interface OutSlide {
     translations?: number // scripture translations count (for style template)
     attributionString?: string // scripture custom attributionString
     customDynamicValues?: { [key: string]: string | [string, string][] } // used for scripture slides
+    templateId?: string
+    templateContext?: "show" | "scripture" | "hymnal" | "timer"
 }
 
 export interface OutTransition {
@@ -619,7 +681,7 @@ export interface Tag {
 // types
 
 export type ID = string
-export type ItemType = "text" | "list" | "media" | "camera" | "timer" | "clock" | "button" | "events" | "weather" | "variable" | "web" | "mirror" | "icon" | "slide_tracker" | "visualizer" | "captions" | "metronome" | "current_output" // "shape" | "video"
-export type ShowType = "DIVIDER" | "show" | "image" | "video" | "audio" | "player" | "section" | "overlay" | "pdf" | "ppt" | "screen" | "ndi" | "camera" | "folder" | "show_placeholder" // "private"
+export type ItemType = "text" | "list" | "media" | "camera" | "timer" | "clock" | "button" | "events" | "weather" | "variable" | "web" | "mirror" | "icon" | "slide_tracker" | "visualizer" | "captions" | "metronome" | "current_output" | "output_window" // "shape" | "video"
+export type ShowType = "DIVIDER" | "show" | "image" | "video" | "audio" | "player" | "canva" | "web" | "section" | "overlay" | "pdf" | "ppt" | "screen" | "ndi" | "camera" | "folder" | "show_placeholder" | "quick_timer" // "private"
 export type TransitionType = "none" | "blur" | "fade" | "crossfade" | "fly" | "scale" | "slide" | "spin"
-export type MediaType = "media" | "video" | "image" | "effect" | "screen" | "ndi" | "camera" | "player" | "audio"
+export type MediaType = "media" | "video" | "image" | "effect" | "screen" | "ndi" | "camera" | "player" | "canva" | "web" | "audio"

@@ -1,17 +1,17 @@
 <script lang="ts">
     import { onDestroy } from "svelte"
-    import type { Item } from "../../../../types/Show"
-    import { activeDrawerTab, activeTimers, drawer, timers } from "../../../stores"
-    import { getCurrentTimerValue } from "../../drawer/timers/timers"
-    import { setDrawerTabData } from "../../helpers/historyHelpers"
-    import { getStyles } from "../../helpers/style"
-    // import { blur } from "svelte/transition"
     import type { StageItem } from "../../../../types/Stage"
+    import type { Item } from "../../../../types/Show"
+    import { activeDrawerTab, activeTimers, drawer, timerMessage, timers } from "../../../stores"
+    import { DEFAULT_TIMER_CSS, DEFAULT_TIMER_HTML } from "../../drawer/timers/timerTemplate"
+    import { getCurrentTimerValue, getTimerDynamicValue } from "../../drawer/timers/timers"
+    import { setDrawerTabData } from "../../helpers/historyHelpers"
+    import { encodeFilePath } from "../../helpers/media"
+    import { getStyles } from "../../helpers/style"
     import { joinTimeBig } from "../../helpers/time"
+    import CustomTimerTemplate from "./CustomTimerTemplate.svelte"
 
     export let item: null | Item | StageItem = null
-    // export let timer: any = item?.timer
-    // export let ref: { type?: "show" | "stage" | "overlay" | "template"; showId?: string; slideId?: string; id: string }
     export let id: string
     export let today: Date
     export let style = ""
@@ -19,65 +19,47 @@
     export let showMs = false
 
     $: ref = { id }
-    $: timer = $timers[id] || {}
+    $: presentationMode = !!item?.timer?.presentationMode
+    // Quick output items carry a complete snapshot so the real output does not
+    // depend on the timer store arriving before the item definition.
+    $: timer = presentationMode ? { ...($timers[id] || {}), ...(item?.timer || {}) } : $timers[id] || item?.timer || {}
+    $: visual = presentationMode ? item?.timer?.visual || timer.visual || {} : timer.visual || item?.timer?.visual || {}
+    $: templateHTML = visual.html || DEFAULT_TIMER_HTML
+    $: templateCSS = visual.css || DEFAULT_TIMER_CSS
+    $: templateJS = visual.js || ""
+    $: backgroundImage = encodeFilePath(visual.backgroundImage || "")
 
     let timeValue = "00:00"
-    let currentTime: number
-    // $: currentTime = getCurrentTime()
-    $: timeValue = joinTimeBig(typeof currentTime === "number" ? currentTime : 0, item?.timer?.showHours !== false)
-
+    let currentTime = 0
     let ms = 0
-    // let msInterval: NodeJS.Timeout | null = null
-    // $: if (showMs && timeValue && mounted) runMs()
-    // function runMs() {
-    //     const timer = $activeTimers.find((a) => a.id === id)
-    //     if (!timer || timer.paused) {
-    //         ms = 0
-    //         return
-    //     }
-
-    //     ms = 0
-    //     if (msInterval) return
-
-    //     msInterval = setInterval(() => {
-    //         // ms = Math.min(ms + 1, 99)
-    //         ms++
-    //         if (ms > 99 && msInterval) {
-    //             ms = 0
-    //             clearInterval(msInterval)
-    //             msInterval = null
-    //         }
-    //     }, 10)
-    // }
-
-    // let mounted = false
-    // onMount(() => setTimeout(() => (mounted = true), 800))
-
-    // onDestroy(() => {
-    //     if (msInterval) clearInterval(msInterval)
-    // })
 
     $: if (timer?.type) currentTime = getCurrentTimerValue(timer, ref, today, $activeTimers, updateDynamic)
     else currentTime = 0
+    $: timeValue = joinTimeBig(currentTime, item?.timer?.showHours !== false)
 
-    $: min = Math.min(timer.start || 0, timer.end || 0)
-    $: max = Math.max(timer.start || 0, timer.end || 0)
-    $: percentage = Math.max(0, Math.min(100, ((currentTime - min) / (max - min)) * 100))
+    $: startValue = timer.startDynamic !== undefined ? (getTimerDynamicValue(timer.startDynamic) ?? 0) : timer.start || 0
+    $: endValue = timer.endDynamic !== undefined ? (getTimerDynamicValue(timer.endDynamic) ?? 0) : timer.end || 0
+    $: min = Math.min(startValue, endValue)
+    $: max = Math.max(startValue, endValue)
+    $: timerRange = max - min
+    $: percentage = timerRange ? Math.max(0, Math.min(100, ((currentTime - min) / timerRange) * 100)) : 100
+    $: presentationDuration = item?.timer?.presentationDuration || timerRange || 1
+    $: remainingPercentage = timer.type === "counter" && timerRange ? Math.max(0, Math.min(100, ((startValue < endValue ? endValue - currentTime : currentTime - endValue) / timerRange) * 100)) : Math.max(0, Math.min(100, (currentTime / presentationDuration) * 100))
+    $: progressColor = remainingPercentage > 50 ? "#32D583" : remainingPercentage > 20 ? "#FFAE36" : "#FF4D4F"
     $: itemColor = getStyles(item?.style)?.color || "#ffffff"
+    $: alignStyle = (item as any)?.alignX ? "" : (item?.align || "justify-content: center;").replaceAll("text-align", "justify-content")
 
     $: overflow = timer.overflow && getTimerOverflow(currentTime)
     $: negative = (timer?.start || 0) > (timer?.end || 0) || currentTime < 0
+    $: shouldWarn = !!timer.warn && getTimerOverflow(currentTime, (timer.warnOffset || 30) + 1)
+    $: timerStateColor = overflow ? timer.overflowColor || "#FF4136" : shouldWarn ? timer.warnColor || "#FF8000" : progressColor
 
     function getTimerOverflow(time: number, offset = 0) {
         if (currentTime < 0) return true
-        if (timer.type !== "counter") {
-            // For clock/event timers, check if remaining time is within offset
-            return time <= offset
-        }
+        if (timer.type !== "counter") return time <= offset
 
-        let start = timer.start || 0
-        let end = timer.end || 0
-
+        const start = timer.start || 0
+        const end = timer.end || 0
         if (start < end) return time + offset > end
         return time - offset < end
     }
@@ -87,31 +69,22 @@
 
         setDrawerTabData("functions", "timer")
         activeDrawerTab.set("functions")
-
-        // open drawer if closed
         if ($drawer.height <= 40) drawer.set({ height: $drawer.stored || 300, stored: null })
     }
 
-    $: shouldWarn = !!timer.warn && getTimerOverflow(currentTime, (timer.warnOffset || 30) + 1)
-
-    // BLINKING WHEN OVERFLOWING
-
-    // don't blink if paused?
     let blinkingInterval: NodeJS.Timeout | null = null
+    let blinkingOff = false
+    const BLINK_INTERVAL = 1200
+
     $: if (shouldWarn && !overflow && timer.warnFlash) startBlinking()
     else stopBlinking()
-    onDestroy(stopBlinking)
 
-    const INTERVAL = 1200
-    let blinkingOff = false
     function startBlinking() {
         if (blinkingInterval) return
         blinkingInterval = setInterval(() => {
             blinkingOff = true
-            setTimeout(() => {
-                blinkingOff = false
-            }, INTERVAL * 0.2)
-        }, INTERVAL)
+            setTimeout(() => (blinkingOff = false), BLINK_INTERVAL * 0.2)
+        }, BLINK_INTERVAL)
     }
 
     function stopBlinking() {
@@ -119,49 +92,63 @@
         blinkingInterval = null
     }
 
-    $: playingTimer = $activeTimers.filter((a) => a.id === ref.id)[0]
+    $: playingTimer = $activeTimers.find((activeTimer) => activeTimer.id === ref.id)
     $: isPaused = playingTimer?.paused
+    $: templatePaused = timer.type === "counter" ? isPaused !== false : false
+    $: showTimerValue = !shouldWarn || isPaused || !blinkingOff
+    $: templateTime = showTimerValue ? `${overflow && negative ? "-" : ""}${timeValue}${showMs ? "." + ms.toString().padStart(2, "0") : ""}` : ""
 
-    // DYNAMIC VALUES
+    // mensaje escrito desde el panel de Timers: si la plantilla usa {{message}} lo muestra ella,
+    // si no, se dibuja la franja de mensaje automática encima del timer
+    $: message = ($timerMessage?.text || "").trim()
+    $: templateUsesMessage = presentationMode && /\{\{\s*message\s*\}\}|values\.message|data-message|\[data-message/.test(templateHTML + templateCSS + templateJS)
+    // solo en el timer enviado al output desde el panel (no en la lista de timers ni en timers dentro de shows)
+    $: isQuickTimerItem = !!item && (item as any).timer?.presentationDuration !== undefined
+    $: showMessageBanner = !!message && isQuickTimerItem && !templateUsesMessage && item?.timer?.viewType !== "line" && item?.timer?.viewType !== "circle"
+
     $: hasDynamicValues = timer.startDynamic !== undefined || timer.endDynamic !== undefined
+    $: if (hasDynamicValues) startDynamicInterval()
+    else stopDynamicInterval()
 
-    // only update if text contains dynamic values
-    $: if (hasDynamicValues) startInterval()
-    else stopInterval()
     let dynamicInterval: NodeJS.Timeout | null = null
-    function startInterval() {
-        stopInterval()
-        dynamicInterval = setInterval(update, 5000)
+    let updateDynamic = 0
+    function startDynamicInterval() {
+        stopDynamicInterval()
+        dynamicInterval = setInterval(() => updateDynamic++, 5000)
     }
-    function stopInterval() {
+    function stopDynamicInterval() {
         if (dynamicInterval) clearInterval(dynamicInterval)
         dynamicInterval = null
     }
 
-    let updateDynamic = 0
-    function update() {
-        if (!hasDynamicValues) return
-        updateDynamic++
-    }
-
-    onDestroy(() => stopInterval())
+    onDestroy(() => {
+        stopBlinking()
+        stopDynamicInterval()
+    })
 </script>
 
-{#if item?.timer?.viewType === "line"}
+{#if presentationMode}
+    <CustomTimerTemplate html={templateHTML} css={templateCSS} js={templateJS} time={templateTime} name={timer.name || "Timer"} progress={remainingPercentage} seconds={currentTime} background={backgroundImage} color={timerStateColor} paused={templatePaused} {message} />
+{:else if item?.timer?.viewType === "line"}
     <div class="line" style="width: {percentage}%;background-color: {itemColor};" on:dblclick={openInDrawer} />
 {:else if item?.timer?.viewType === "circle"}
     <div class="circle" class:mask={item?.timer?.circleMask} style="--percentage: {percentage};--color: {itemColor};" on:dblclick={openInDrawer} />
 {:else}
-    <div class="align autoFontSize" style="{style}{item?.alignX ? '' : (item?.align || 'justify-content: center;').replaceAll('text-align', 'justify-content')}" on:dblclick={openInDrawer}>
-        <div style="display: flex;white-space: nowrap;{overflow ? 'color: ' + (timer.overflowColor || '#FF4136') + ';' : shouldWarn ? 'color: ' + (timer.warnColor || '#FF8000') + ';' : ''}">
-            {#if !shouldWarn || isPaused || !blinkingOff}
-                {#if overflow && negative}
-                    <span>-</span>
-                {/if}
-
+    <div class="align autoFontSize" style="{style}{alignStyle}" on:dblclick={openInDrawer}>
+        <div style="display: flex;white-space: nowrap;color: {timerStateColor};">
+            {#if showTimerValue}
+                {#if overflow && negative}<span>-</span>{/if}
                 {timeValue}{#if showMs}.{ms.toString().padStart(2, "0")}{/if}
             {/if}
         </div>
+    </div>
+{/if}
+
+{#if showMessageBanner}
+    <div class="timer-message-layer">
+        {#key $timerMessage.stamp}
+            <div class="timer-message" style="--message-color: {timerStateColor};">{message}</div>
+        {/key}
     </div>
 {/if}
 
@@ -169,10 +156,45 @@
     .align {
         display: flex;
         justify-content: center;
-        /* stage align */
         justify-content: var(--text-align);
         height: 100%;
         align-items: center;
+    }
+
+    .timer-message-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0 5% 6%;
+        pointer-events: none;
+        container-type: size;
+    }
+
+    .timer-message {
+        max-width: 100%;
+        padding: 0.45em 1em;
+        border-left: 0.22em solid var(--message-color);
+        border-radius: 0.35em;
+        background: rgb(0 0 0 / 0.78);
+        box-shadow: 0 0.4em 1.6em rgb(0 0 0 / 0.5);
+        color: #ffffff;
+        font-size: clamp(14px, 7.5cqh, 96px);
+        font-weight: 700;
+        line-height: 1.15;
+        text-align: center;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        animation: timer-message-in 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes timer-message-in {
+        from {
+            opacity: 0;
+            transform: translateY(30%) scale(0.96);
+        }
     }
 
     .line {
@@ -190,19 +212,9 @@
         width: 100%;
     }
 
-    /* https://stackoverflow.com/a/6542623 */
-    /* @property --percentage {
-        initial-value: 100;
-        inherits: false;
-        syntax: "<*>";
-    } */
-
     .circle:before {
         content: "";
         position: absolute;
-        /* transition: 0.5s --percentage; */
-        /* border-radius: 50%; */
-
         inset: 0;
         background:
             radial-gradient(farthest-side, var(--color) 98%, #0000) top/var(--lineWidth) var(--lineWidth) no-repeat,
@@ -211,6 +223,7 @@
             0 0,
             auto;
     }
+
     .circle.mask:before {
         -webkit-mask: radial-gradient(farthest-side, #0000 calc(99% - var(--lineWidth)), #000 calc(100% - var(--lineWidth)));
         mask: radial-gradient(farthest-side, #0000 calc(99% - var(--lineWidth)), #000 calc(100% - var(--lineWidth)));

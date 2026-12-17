@@ -12,6 +12,7 @@
     export let center = false
     export let zoom = true
     export let mirror = false
+    export let preview = false
     export let showMirror = false
     export let disableStyle = false
     export let isStage = false
@@ -69,7 +70,10 @@
     $: croppedStyle = getCropping(cropping)
     function getCropping(cropping) {
         let style = ""
-        if (!cropping || mirror) return ""
+        // Output previews use mirror mode to mute/synchronize media, but their
+        // geometry must still match the real output. Other mirrors keep the
+        // historical uncropped canvas used by stage/draw tools.
+        if (!cropping || (mirror && !preview)) return ""
 
         let minusHeight = cropping.top + cropping.bottom
         let minusWidth = cropping.right + cropping.left

@@ -43,6 +43,40 @@ type Data = { drag: Selected; drop: DropData }
 type Keys = { shiftKey: boolean; ctrlKey: boolean; altKey: boolean }
 
 export const dropActions = {
+    timers: ({ drag, drop }: Data) => {
+        const draggedIds = drag.data.map((timer) => timer.id).filter(Boolean)
+        const targetId = drop.data?.id
+        if (!draggedIds.length || !targetId || draggedIds.includes(targetId)) return
+
+        timers.update((timerStore) => {
+            const targetTimer = timerStore[targetId]
+            if (!targetTimer) return timerStore
+
+            const timerType = targetTimer.type
+            const draggedTimers = draggedIds.map((id) => ({ id, ...timerStore[id] })).filter((timer) => timer.type === timerType)
+            if (!draggedTimers.length) return timerStore
+
+            const sortedTimers = Object.entries(timerStore)
+                .map(([id, timer]) => ({ id, ...timer }))
+                .filter((timer) => timer.type === timerType && !draggedIds.includes(timer.id))
+                .sort((a, b) => {
+                    const aOrder = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER
+                    const bOrder = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER
+                    return aOrder - bOrder || a.name.localeCompare(b.name)
+                })
+
+            let targetIndex = sortedTimers.findIndex((timer) => timer.id === targetId)
+            if (targetIndex < 0) return timerStore
+            if (drop.trigger?.includes("end")) targetIndex++
+
+            sortedTimers.splice(targetIndex, 0, ...draggedTimers)
+            sortedTimers.forEach((timer, order) => {
+                timerStore[timer.id].order = order
+            })
+
+            return timerStore
+        })
+    },
     slides: ({ drag, drop }: Data, history: History, keys?: Keys) => dropActions.slide({ drag, drop }, history, keys),
     slide: async ({ drag, drop }: Data, history: History, keys?: Keys) => {
         const customId: string = drag.showId || drag.data[0]?.showId
@@ -220,6 +254,12 @@ export const dropActions = {
                 // store actual player data in project
                 const playerData = get(playerVideos)[a] || {}
                 return { id: a, type: "player", data: { type: playerData.type, id: playerData.id, name: playerData.name } }
+            })
+        } else if (drag.id === "web") {
+            data = data.map((a) => {
+                // web links live in playerVideos (type "web"); store the url in the project item
+                const link = get(playerVideos)[a] || {}
+                return { id: link.id, name: link.name, type: "web", data: { url: link.id, name: link.name } }
             })
         } else if (drag.id === "camera") {
             data = data.map((a) => ({ id: a.id, name: a.name, type: "camera", data: { groupId: a.cameraGroup } }))

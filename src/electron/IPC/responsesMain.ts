@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/electron/main"
 import type { DesktopCapturerSource } from "electron"
-import { app, desktopCapturer, screen, shell, systemPreferences } from "electron"
+import { app, clipboard, desktopCapturer, screen, shell, systemPreferences } from "electron"
 import os from "os"
 import path from "path"
 import { getMainWindow, isProd, mainWindow, maximizeMain, setGlobalMenu } from ".."
@@ -14,7 +14,7 @@ import { ContentProviderRegistry } from "../contentProviders"
 import { ChurchAppsChat } from "../contentProviders/churchApps/ChurchAppsChat"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
 import { getLocalIPs } from "../data/bonjour"
-import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
+import { analyzeOnlineFile, checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia, downloadOnlineFile } from "../data/downloadMedia"
 import { importShow } from "../data/import"
 import { save } from "../data/save"
 import { _store, appDataPath, config, createStores, getStore, getStoreValue, setStoreValue } from "../data/store"
@@ -106,22 +106,48 @@ export const mainResponses: MainResponses = {
     [Main.GET_WINDOWS]: (_data, event) => getScreens("window", event?.sender),
     [Main.NATIVE_WINDOW_CAPTURE]: async (data) => {
         try {
-            const { OutputHelper } = require("../output/OutputHelper");
-            // data.windowId is now the outputId (e.g. "primary")
-            const win = OutputHelper.getOutput(data.windowId)?.window;
-            if (!win) return null;
-            
+            let contents
+            if (data.webContentsId) {
+                // capture an arbitrary webContents (e.g. the interactive web control view) to mirror it onto outputs
+                const { webContents } = require("electron")
+                contents = webContents.fromId(data.webContentsId)
+            } else {
+                const { OutputHelper } = require("../output/OutputHelper")
+                // data.windowId is the outputId (e.g. "primary")
+                contents = OutputHelper.getOutput(data.windowId)?.window?.webContents
+            }
+            if (!contents || contents.isDestroyed?.()) return null
+
             // Use Electron's built-in capturePage which correctly captures GPU layers!
-            const image = await win.webContents.capturePage();
-            if (image.isEmpty()) return null;
-            
-            // Resize and encode to JPEG for high performance streaming
-            // We return the raw Buffer to avoid base64 encoding/decoding overhead over IPC
-            return image.toJPEG(30);
+            // Shared/cached so simultaneous consumers (control preview + output mirror)
+            // trigger only ONE capture per frame instead of two.
+            const entry = getCachedCapture(contents)
+
+            // Preview consumers (control panel) don't need full resolution:
+            // downscaling before encoding is far cheaper than encoding 4K JPEGs.
+            if (data.previewWidth) {
+                const image = await entry.promise
+                if (!image || image.isEmpty()) return null
+                return await encodeCaptureFrame(image, data.previewWidth)
+            }
+
+            // Full resolution: encode ONCE per captured frame and share the result —
+            // encoding 4K JPEGs is the most expensive step of the whole pipeline.
+            if (!entry.jpeg) {
+                entry.jpeg = entry.promise.then((image: any) => {
+                    if (!image || image.isEmpty()) return null
+                    return encodeCaptureFrame(image)
+                })
+            }
+            return await entry.jpeg
         } catch (err) {
-            console.error("CapturePage error:", err);
-            return null;
+            console.error("CapturePage error:", err)
+            return null
         }
+    },
+    [Main.WEB_BROWSER]: (data) => {
+        const { webBrowserControl } = require("../browser/webBrowserWindows")
+        return webBrowserControl(data)
     },
     [Main.GET_DISPLAYS]: () => screen.getAllDisplays(),
     [Main.OUTPUT]: (_, e) => (e.sender.id === getMainWindow()?.webContents.id ? "false" : "true"),
@@ -134,6 +160,8 @@ export const mainResponses: MainResponses = {
     [Main.MEDIA_CODEC]: (data) => getMediaCodec(data),
     [Main.MEDIA_TRACKS]: (data) => getMediaTracks(data),
     [Main.DOWNLOAD_LESSONS_MEDIA]: (data) => downloadLessonsMedia(data),
+    [Main.ANALYZE_URL_MEDIA]: (data) => analyzeOnlineFile(data),
+    [Main.DOWNLOAD_URL_MEDIA]: (data) => downloadOnlineFile(data),
     [Main.MEDIA_DOWNLOAD]: (data) => downloadMedia(data),
     [Main.MEDIA_IS_DOWNLOADED]: async (data) => await checkIfMediaDownloaded(data),
     [Main.NOW_PLAYING]: (data) => setPlayingState(data),
@@ -206,6 +234,7 @@ export const mainResponses: MainResponses = {
     [Main.PROVIDER_STARTUP_LOAD]: async (data) => {
         await ContentProviderRegistry.startupLoad(data.providerId, data.scope || "", data.data, data.cloudOnly)
     },
+    [Main.READ_CLIPBOARD_TEXT]: () => clipboard.readText(),
     // Content Library
     [Main.GET_CONTENT_PROVIDERS]: () => {
         const providers = ContentProviderRegistry.getAvailableProviders()
@@ -233,6 +262,10 @@ export const mainResponses: MainResponses = {
             return []
         }
         return await provider.getContent(data.key)
+    },
+    [Main.CANVA_SESSION_LOGIN]: async () => {
+        const { CanvaConnect } = await import("../contentProviders/canva/CanvaConnect")
+        return await CanvaConnect.openSessionLogin()
     },
     [Main.CHECK_MEDIA_LICENSE]: async (data) => {
         const provider = ContentProviderRegistry.getProvider(data.providerId)
@@ -407,7 +440,7 @@ function getScreens(type: "window" | "screen" = "screen", requestWebContents?: a
         OutputHelper.getAllOutputs().forEach((output) => {
             if (!output.window) return
             const mediaId = output.window.getMediaSourceId()
-            
+
             // Push OS window ID
             if (!sources.find((a) => a.id === mediaId)) {
                 screens.push({ name: output.window.getTitle(), id: mediaId, outputId: output.id })
@@ -427,7 +460,7 @@ function getScreens(type: "window" | "screen" = "screen", requestWebContents?: a
 
         const mainMediaId = mainWindow?.getMediaSourceId()
         if (mainMediaId && !sources.find((a) => a.id === mainMediaId)) {
-            screens.push({ name: mainWindow?.getTitle() || "FreeShow", id: mainMediaId, outputId: "main" })
+            screens.push({ name: mainWindow?.getTitle() || "Emet Presenter", id: mainMediaId, outputId: "main" })
         }
 
         return screens
@@ -517,3 +550,80 @@ export function autoErrorReport() {
 //     })
 //     return encodedFiles
 // }
+
+// NATIVE WINDOW CAPTURE: encode JPEG frames OFF the main thread when possible.
+// Electron's NativeImage.toJPEG() runs synchronously on the main thread — encoding
+// 4K frames ~30-60x per second freezes the entire app. sharp (libjpeg-turbo + own
+// thread pool) does the resize + encode on worker threads, keeping the app fluid.
+let sharpLib: any
+let sharpChecked = false
+function getSharp(): any {
+    if (!sharpChecked) {
+        sharpChecked = true
+        try {
+            sharpLib = require("sharp")
+            // don't hog every core — leave headroom for rendering & the rest of the app
+            if (sharpLib?.concurrency) sharpLib.concurrency(Math.max(2, Math.min(4, os.cpus().length - 2)))
+        } catch (err) {
+            console.error("sharp not available, falling back to main-thread JPEG encoding:", err)
+            sharpLib = null
+        }
+    }
+    return sharpLib
+}
+
+async function encodeCaptureFrame(image: Electron.NativeImage, previewWidth = 0): Promise<Buffer | null> {
+    const size = image.getSize()
+    if (!size.width || !size.height) return null
+
+    // Quality must be high enough so that fullscreen captures (e.g. 4K web views)
+    // don't look pixelated on stage displays. 4K: slightly lower quality,
+    // otherwise encoding is too slow for smooth streaming.
+    const fullQuality = size.width > 2600 ? 80 : 85
+
+    const sharp = getSharp()
+    if (!sharp) {
+        // fallback: Chromium's synchronous encoder (blocks the main thread)
+        if (previewWidth && size.width > previewWidth) return image.resize({ width: previewWidth }).toJPEG(70)
+        return image.toJPEG(previewWidth ? 70 : fullQuality)
+    }
+
+    try {
+        // toBitmap() is BGRA — swap R/B with a recomb matrix to get correct colors
+        const bitmap = image.toBitmap()
+        let pipeline = sharp(bitmap, { raw: { width: size.width, height: size.height, channels: 4 } })
+        if (previewWidth && size.width > previewWidth) pipeline = pipeline.resize({ width: previewWidth })
+        pipeline = pipeline.removeAlpha().recomb([
+            [0, 0, 1],
+            [0, 1, 0],
+            [1, 0, 0]
+        ])
+        return await pipeline.jpeg({ quality: previewWidth ? 70 : fullQuality }).toBuffer()
+    } catch (err) {
+        console.error("sharp encode failed, falling back:", err)
+        if (previewWidth && size.width > previewWidth) return image.resize({ width: previewWidth }).toJPEG(70)
+        return image.toJPEG(previewWidth ? 70 : fullQuality)
+    }
+}
+
+// share one capturePage() per frame between all consumers
+// (control preview + output mirror polling the same webContents simultaneously),
+// and encode the full-res JPEG only once per captured frame
+type CaptureCacheEntry = { time: number; promise: Promise<Electron.NativeImage>; jpeg?: Promise<Buffer | null> }
+const captureCache = new Map<number, CaptureCacheEntry>()
+function getCachedCapture(contents: any): CaptureCacheEntry {
+    const now = Date.now()
+    const cached = captureCache.get(contents.id)
+    if (cached && now - cached.time < 15) return cached
+
+    const entry: CaptureCacheEntry = { time: now, promise: contents.capturePage() }
+    captureCache.set(contents.id, entry)
+
+    // don't let entries of closed pages pile up
+    if (captureCache.size > 20) {
+        const oldest = [...captureCache.entries()].sort((a, b) => a[1].time - b[1].time)[0]
+        if (oldest) captureCache.delete(oldest[0])
+    }
+
+    return entry
+}

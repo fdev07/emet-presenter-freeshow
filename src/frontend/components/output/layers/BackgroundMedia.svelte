@@ -19,6 +19,8 @@
     import OutputTransition from "../transitions/OutputTransition.svelte"
     import Window from "../Window.svelte"
     import NativeWindow from "../NativeWindow.svelte"
+    import WebStream from "../WebStream.svelte"
+    import CanvaEmbed from "./CanvaEmbed.svelte"
     import Media from "./Media.svelte"
 
     export let outputId = ""
@@ -263,6 +265,10 @@
         <BmdStream screen={{ id, name: "" }} background {mirror} />
     {:else if type === "camera"}
         <Camera {id} groupId={data.cameraGroup || ""} class="media" style="width: 100%;height: 100%;" on:loaded />
+    {:else if type === "canva"}
+        <CanvaEmbed {data} on:loaded />
+    {:else if type === "web"}
+        <WebStream webContentsId={data.controlContentsId} class="media" style="width: 100%;height: 100%;" on:loaded />
     {:else if type === "player"}
         <!-- prevent showing controls in output -->
         {#if $special.hideCursor || $playerVideos[id]?.type !== "youtube"}<div class="overlay" />{/if}

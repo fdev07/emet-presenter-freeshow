@@ -156,8 +156,10 @@ export function keydown(e: KeyboardEvent) {
     if (document.activeElement?.nodeName === "BUTTON") (document.activeElement as any).blur()
 
     const isEditingText = () => {
+        const eventElem = e.target instanceof Element ? e.target : null
         const activeElem = document.activeElement as HTMLElement | null
-        if (activeElem?.closest(".editItem") || activeElem?.classList?.contains("edit")) return true
+        const editableSelector = 'input, textarea, select, [contenteditable="true"], .editItem, .edit'
+        if (eventElem?.closest(editableSelector) || activeElem?.closest(editableSelector)) return true
 
         const selection = window.getSelection()
         const anchorElem = (selection?.anchorNode as Element)?.nodeType === Node.ELEMENT_NODE ? (selection?.anchorNode as Element) : selection?.anchorNode?.parentElement
@@ -177,6 +179,9 @@ export function keydown(e: KeyboardEvent) {
         let key = getNormalizedKey(e)
         // Handle shift+Z for redo
         if (key === "z" && e.shiftKey) key = "Z"
+
+        // Keep standard text editing shortcuts native inside inputs/editors.
+        if (isEditingText() && ["a", "c", "v", "x", "z", "Z", "y"].includes(key)) return
 
         // Let text formatting shortcuts be handled by edit tools when a text box is active.
         if (isFormattingKey(e) && isEditingText()) return
@@ -229,7 +234,7 @@ export function keydown(e: KeyboardEvent) {
         return
     }
 
-    if (document.activeElement?.classList.contains("edit") && e.key !== "Escape") return
+    if (isEditingText() && e.key !== "Escape") return
 
     // change tab with number keys
     if (document.activeElement === document.body && !get(special).numberKeys && Object.keys(menus).includes((Number(e.key) - 1).toString())) {

@@ -61,7 +61,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
     dataPath: "", // DEPRECATED
     lockedOverlays: [],
     splitLines: 0,
-    theme: "default",
+    theme: "emet",
     transitionData: {
         text: { type: "fade", duration: 500, easing: "sine" },
         media: { type: "fade", duration: 800, easing: "sine" }
@@ -74,7 +74,6 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
     calendarAddShow: "",
     metronome: {},
     audioEffects: {},
-    eqPresets: {},
     effectsLibrary: [],
     special: {},
     timeline: {},
@@ -91,6 +90,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
 }
 
 export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
+    hymnals: {},
     categories: {
         song: { name: "category.song", icon: "song", default: true },
         presentation: { name: "category.presentation", icon: "presentation", default: true }
@@ -135,11 +135,19 @@ export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
     },
     scriptureSettings: {
         template: "scripture",
+        hymnalTemplate: "scripture",
+        timerTemplate: "",
         versesPerSlide: 3,
         verseNumbers: true,
         showVersion: false,
         showVerse: true,
-        referenceDivider: ":"
+        referenceDivider: ":",
+        hymnalPlayAudio: false,
+        hymnalAudioMode: "vocals",
+        hymnalBackgrounds: [],
+        hymnalSelectedBackground: null,
+        scriptureBackgrounds: [],
+        scriptureSelectedBackground: null
     },
     groups: defaultGroups,
     midiIn: {},

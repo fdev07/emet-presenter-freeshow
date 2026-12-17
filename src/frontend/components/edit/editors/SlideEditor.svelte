@@ -2,7 +2,7 @@
     import { onMount } from "svelte"
     import type { MediaStyle } from "../../../../types/Main"
     import type { ItemType } from "../../../../types/Show"
-    import { activeEdit, activePopup, activeShow, alertMessage, focusMode, labelsDisabled, media, outputs, overlays, refreshEditSlide, resized, showsCache, slideNotesActive, special, styles, textEditActive } from "../../../stores"
+    import { activeEdit, activePopup, activeShow, alertMessage, focusMode, labelsDisabled, media, outputs, overlays, refreshEditSlide, resized, showsCache, slideNotesActive, special, styles, templates, textEditActive } from "../../../stores"
     import { transposeText } from "../../../utils/chordTranspose"
     import { DEFAULT_WIDTH, triggerFunction } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -33,6 +33,7 @@
     import Timeline from "../../timeline/Timeline.svelte"
     import EditHeader from "../EditHeader.svelte"
     import Editbox from "../editbox/Editbox.svelte"
+    import { buildNativeTemplateCodeItem } from "../scripts/nativeTemplateCode"
     import { getUsedChords } from "../scripts/chords"
     import { addItem } from "../scripts/itemHelpers"
     import { getSlideText, setCaretAtEnd } from "../scripts/textStyle"
@@ -48,6 +49,21 @@
     let mouse: any = null
     let newStyles: { [key: string]: string | number } = {}
     $: active = $activeEdit.items
+
+    // live preview of the code layer: the slide's own code wins over the assigned template's
+    $: editCodeTemplateId = Slide?.settings?.template || currentShow?.settings?.template || ""
+    $: editCodeTemplate = $templates[editCodeTemplateId] || null
+    $: slideOwnCode = Slide?.code && [Slide.code.html, Slide.code.css, Slide.code.js].some((value) => value?.trim()) ? Slide.code : null
+    $: codeSource = slideOwnCode ? ({ ...(editCodeTemplate || {}), code: slideOwnCode } as any) : editCodeTemplate
+    $: codeItem =
+        codeSource && Slide
+            ? buildNativeTemplateCodeItem(codeSource, Slide.customDynamicValues || {}, Slide.items || [], "show", {
+                  title: currentShow?.name || "",
+                  name: currentShow?.name || "",
+                  slide: ($activeEdit.slide ?? 0) + 1,
+                  slides: ref?.length || 1
+              })
+            : null
 
     let width = 0
     let height = 0
@@ -358,6 +374,13 @@
                         </div>
                     {/if}
 
+                    <!-- code layer from the assigned template (render only, editing happens in the Code tab) -->
+                    {#if !altKeyPressed && codeItem}
+                        <div class="codeLayer">
+                            <Textbox item={codeItem} ref={{ showId: currentShowId, id: Slide.id }} />
+                        </div>
+                    {/if}
+
                     <!-- overlays -->
                     <div class="overlays preview" style="opacity: 0.5;">
                         {#if !altKeyPressed && layoutSlide.overlays?.length}
@@ -508,6 +531,18 @@
         height: calc(100% - 30px);
         display: flex;
         flex-direction: column;
+    }
+
+    /* capa de código: solo vista, nunca bloquea la edición.
+       El div envolvente además aísla al item para que un template
+       que oculte ".item" hermanos no toque los Editbox. */
+    .codeLayer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+    }
+    .codeLayer :global(.item) {
+        pointer-events: none !important;
     }
 
     .parent {

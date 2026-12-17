@@ -1,3 +1,4 @@
+import https from "https"
 import { httpsRequest } from "../../utils/requests"
 import type { ContentFile, ContentLibraryCategory } from "../base/types"
 import { CanvaConnect } from "./CanvaConnect"
@@ -37,6 +38,7 @@ export class CanvaContentLibrary {
     public static urlToContentIdMap: Record<string, string> = {}
     private static pageMetadataCache: Map<string, CacheEntry<PageMetadata>> = new Map()
     private static exportJobCache: Map<string, CacheEntry<ExportJobResult>> = new Map()
+    private static designSlugCache: Map<string, CacheEntry<string>> = new Map()
 
     private static readonly PAGE_METADATA_TTL = 60 * 60 * 1000 // 1 hour
     private static readonly EXPORT_URL_TTL = 24 * 60 * 60 * 1000 // 24 hours
@@ -45,6 +47,7 @@ export class CanvaContentLibrary {
         this.contentLibraryCache = null
         this.pageMetadataCache.clear()
         this.exportJobCache.clear()
+        this.designSlugCache.clear()
     }
 
     private static getCachedEntry<T>(cache: Map<string, CacheEntry<T>>, key: string): T | null {
@@ -208,6 +211,44 @@ export class CanvaContentLibrary {
             return await this.getPresentationSlides(designId, false)
         }
 
+        // Resolve a pasted (short) share link to its design id & slug
+        if (folderId.startsWith("canva-link:")) {
+            const link = folderId.slice("canva-link:".length)
+            const resolved = await this.resolveCanvaLink(link)
+            if (!resolved) return []
+
+            return [
+                {
+                    url: `https://www.canva.com/design/${resolved.designId}/${resolved.slug}/view`,
+                    fileSize: 0,
+                    type: "image" as const,
+                    name: "Canva embed",
+                    mediaId: resolved.designId,
+                    // @ts-ignore
+                    slug: resolved.slug
+                } as ContentFile
+            ]
+        }
+
+        // Resolve the public view URL (with slug) used for live embedding
+        if (folderId.startsWith("presentation-embed:")) {
+            const designId = folderId.replace("presentation-embed:", "")
+            const slug = await this.getDesignSlug(designId)
+            if (!slug) return []
+
+            return [
+                {
+                    url: `https://www.canva.com/design/${designId}/${slug}/view`,
+                    fileSize: 0,
+                    type: "image" as const,
+                    name: "Canva embed",
+                    mediaId: designId,
+                    // @ts-ignore
+                    slug
+                } as ContentFile
+            ]
+        }
+
         // Otherwise, fetch normal folder content
         const items = await this.listFolderItems(folderId, ["image", "design"])
 
@@ -301,6 +342,85 @@ export class CanvaContentLibrary {
             .filter((file): file is ContentFile => !!file)
 
         return slides
+    }
+
+    /**
+     * Resolves the design's URL slug (access token segment), required for embedding without a Canva session.
+     * The Connect API gives a signed temporary view_url that redirects to the canonical design/{id}/{slug}/view URL.
+     */
+    public static async getDesignSlug(designId: string): Promise<string> {
+        const cached = this.getCachedEntry(this.designSlugCache, designId)
+        if (cached) return cached
+
+        const response = await this.request(`/v1/designs/${encodeURIComponent(designId)}`).catch(() => null)
+        const viewUrl: string = response?.design?.urls?.view_url || response?.urls?.view_url || ""
+        if (!viewUrl) return ""
+
+        const slugPattern = new RegExp(`/design/${designId}/([^/?#]+)/(?:view|edit)`)
+
+        // follow redirects manually until the canonical URL with the slug shows up
+        let currentUrl = viewUrl
+        for (let hop = 0; hop < 5 && currentUrl; hop++) {
+            const match = currentUrl.match(slugPattern)
+            if (match?.[1]) {
+                this.setCachedEntry(this.designSlugCache, designId, match[1], this.EXPORT_URL_TTL)
+                return match[1]
+            }
+
+            currentUrl = await this.getRedirectLocation(currentUrl)
+        }
+
+        return ""
+    }
+
+    /**
+     * Resolves a Canva share link (including canva.link short URLs) to its design id & slug.
+     * No authentication needed, just follows the redirect chain.
+     */
+    public static async resolveCanvaLink(link: string): Promise<{ designId: string; slug: string } | null> {
+        let currentUrl = link.trim()
+        if (!currentUrl.includes("://")) currentUrl = "https://" + currentUrl
+
+        for (let hop = 0; hop < 5 && currentUrl; hop++) {
+            let hostname = ""
+            try {
+                hostname = new URL(currentUrl).hostname
+            } catch {
+                return null
+            }
+            if (!/(^|\.)canva\.(com|link|cn)$/.test(hostname)) return null
+
+            const match = currentUrl.match(/\/design\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(?:view|edit|watch)/)
+            if (match?.[1] && match[2]) return { designId: match[1], slug: match[2] }
+
+            currentUrl = await this.getRedirectLocation(currentUrl)
+        }
+
+        return null
+    }
+
+    private static getRedirectLocation(urlStr: string): Promise<string> {
+        return new Promise((resolve) => {
+            let url: URL
+            try {
+                url = new URL(urlStr)
+            } catch {
+                resolve("")
+                return
+            }
+
+            const req = https.request({ hostname: url.hostname, path: url.pathname + url.search, method: "GET", headers: { "User-Agent": "Mozilla/5.0" }, timeout: 10000 }, (res) => {
+                res.resume()
+                const location = res.headers.location || ""
+                resolve(location.startsWith("/") ? `https://${url.hostname}${location}` : location)
+            })
+            req.on("error", () => resolve(""))
+            req.on("timeout", () => {
+                req.destroy()
+                resolve("")
+            })
+            req.end()
+        })
     }
 
     /**

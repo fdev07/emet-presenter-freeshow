@@ -6,7 +6,7 @@
     import { destroyMain, receiveToMain, sendMain } from "../../IPC/main"
     import { translateText } from "../../utils/language"
     import Icon from "../helpers/Icon.svelte"
-    import { getFileName } from "../helpers/media"
+    import { encodeFilePath, getFileName } from "../helpers/media"
     import MaterialButton from "./MaterialButton.svelte"
 
     export let label: string
@@ -80,7 +80,7 @@
 
         <div class="arrow" style={showThumbnail && value ? "height: 40px;" : ""}>
             {#if showThumbnail && value}
-                <img src={value} alt="thumbnail" class="thumbnail" draggable="false" />
+                <img src={encodeFilePath(value)} alt="thumbnail" class="thumbnail" draggable="false" />
             {:else if icon}
                 <Icon id={icon} white />
             {:else}

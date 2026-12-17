@@ -1,6 +1,27 @@
 import type { Themes } from "../../../../types/Settings"
 
 export const defaultThemes: { [key: string]: Themes } = {
+    emet: {
+        name: "Emet Presenter",
+        appearance: "emet",
+        font: {
+            family: "CMGSans",
+            size: "1em"
+        },
+        colors: {
+            primary: "#172033",
+            "primary-lighter": "#2A3852",
+            "primary-darker": "#0F1728",
+            "primary-darkest": "#090F1C",
+            text: "#F4F1E8",
+            textInvert: "#0C1424",
+            "secondary-text": "#FFF8E7",
+            secondary: "#D8AD56",
+            "secondary-opacity": "rgb(216 173 86 / 0.42)",
+            hover: "rgb(216 173 86 / 0.08)",
+            focus: "rgb(216 173 86 / 0.16)"
+        }
+    },
     default: {
         name: "default",
         default: true,

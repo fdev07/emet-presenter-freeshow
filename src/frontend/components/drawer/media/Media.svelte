@@ -26,6 +26,8 @@
     import PlayerVideos from "../player/PlayerVideos.svelte"
     import CLogo from "./CLogo.svelte"
     import Canva from "./Canva.svelte"
+    import OnlineDownloads from "./OnlineDownloads.svelte"
+    import WebControl from "./WebControl.svelte"
     import ContentLibraryBrowser from "./ContentLibraryBrowser.svelte"
     import Folder from "./Folder.svelte"
     import Media from "./MediaCard.svelte"
@@ -528,6 +530,14 @@
             {/if}
             <p>Canva</p>
         </MaterialButton>
+        <MaterialButton style="flex: 1;" isActive={onlineTab === "web"} on:click={() => setSubSubTab("web")}>
+            <Icon size={1.2} id="web" white />
+            <p>Web</p>
+        </MaterialButton>
+        <MaterialButton style="flex: 1;" isActive={onlineTab === "downloads"} on:click={() => setSubSubTab("downloads")}>
+            <Icon style={onlineTab === "downloads" ? "fill: #6cd97e" : ""} size={1.2} id="download" white />
+            <p>Descargas</p>
+        </MaterialButton>
     </div>
 {/if}
 
@@ -543,6 +553,10 @@
             </div>
         {:else if active === "online" && onlineTab === "canva"}
             <Canva />
+        {:else if active === "online" && onlineTab === "web"}
+            <WebControl />
+        {:else if active === "online" && onlineTab === "downloads"}
+            <OnlineDownloads />
         {:else if active === "inputs"}
             <div class="gridgap">
                 {#if inputsTab === "cameras"}

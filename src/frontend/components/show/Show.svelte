@@ -13,6 +13,8 @@
     import Timeline from "../timeline/Timeline.svelte"
     import AudioPreview from "./AudioPreview.svelte"
     import FolderShow from "./folder/FolderShow.svelte"
+    import CanvaShow from "./media/CanvaShow.svelte"
+    import WebShow from "./media/WebShow.svelte"
     import MediaPreview from "./media/MediaPreview.svelte"
     import OverlayPreview from "./overlay/OverlayPreview.svelte"
     import PdfPreview from "./pdf/PdfPreview.svelte"
@@ -37,6 +39,10 @@
         {#if show}
             {#if show.type === "video" || show.type === "image" || show.type === "player"}
                 <MediaPreview />
+            {:else if show.type === "canva"}
+                <CanvaShow />
+            {:else if show.type === "web"}
+                <WebShow />
             {:else if show.type === "audio"}
                 <AudioPreview active={$activeShow} />
             {:else if show.type === "section"}

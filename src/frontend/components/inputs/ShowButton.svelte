@@ -5,7 +5,7 @@
     import { activeEdit, activeFocus, activePage, activeProject, activeShow, categories, focusMode, globalTags, media, notFound, outLocked, outputs, overlayCategories, overlays, playerVideos, playingAudio, projects, refreshEditSlide, shows, showsCache, special, styles } from "../../stores"
     import { getAccess } from "../../utils/profile"
     import { customIconsColors } from "../../values/customIcons"
-    import { historyAwait } from "../helpers/history"
+    import { history, historyAwait } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
     import { encodeFilePath, getExtension, getFileName, getMedia, getMediaLayerType, getMediaStyle, getMediaType, getVideoDuration, mediaSize, removeExtension } from "../helpers/media"
     import { findMatchingOut, getActiveOutputs, setOutput, startFolderTimer } from "../helpers/output"
@@ -189,6 +189,19 @@
     function rename(e: any) {
         if (readOnly) return
 
+        // non-show project items (media, player, canva, ...) store their name in the project reference
+        if (isProject && show.type && show.type !== "show") {
+            const projectId = $activeProject
+            if (!projectId || index === null || !e.detail.value) return
+
+            const projectShows = [...($projects[projectId]?.shows || [])]
+            if (!projectShows[index]) return
+            projectShows[index] = { ...projectShows[index], name: e.detail.value }
+
+            history({ id: "UPDATE", newData: { key: "shows", data: projectShows }, oldData: { id: projectId }, location: { page: "show", id: "project_ref" } })
+            return
+        }
+
         const name = checkName(e.detail.value, id)
         historyAwait([id], { id: "SHOWS", newData: { data: [{ id, show: { name } }], replace: true }, location: { page: "drawer" } })
         // WIP this does not update in the shows drawer before refresh (if checkName updates the name)
@@ -272,7 +285,7 @@
                     {/if}
                 </div>
 
-                <HiddenInput value={type === "show_placeholder" ? showTemplateName : newName} id={index !== null ? "show_" + id + "#" + index : "show_drawer_" + id} on:edit={rename} bind:edit={editActive} allowEmpty={false} allowEdit={(!show.type || show.type === "show") && !readOnly && type !== "show_placeholder"} />
+                <HiddenInput value={type === "show_placeholder" ? showTemplateName : newName} id={index !== null ? "show_" + id + "#" + index : "show_drawer_" + id} on:edit={rename} bind:edit={editActive} allowEmpty={false} allowEdit={(!show.type || show.type === "show" || isProject) && !readOnly && type !== "show_placeholder"} />
 
                 {#if isProject}
                     {#if show.layoutInfo?.name}

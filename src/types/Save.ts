@@ -9,7 +9,7 @@ import type { StageLayouts } from "./Stage"
 
 export type SaveList = SaveListSettings | SaveListSyncedSettings | "themes" | "events" | "templates" | "overlays" | "driveKeys"
 
-export type SaveListSyncedSettings = "categories" | "drawSettings" | "overlayCategories" | "templateCategories" | "styles" | "profiles" | "timers" | "variables" | "audioStreams" | "audioPlaylists" | "scriptures" | "scriptureSettings" | "groups" | "midiIn" | "emitters" | "playerVideos" | "videoMarkers" | "mediaTags" | "playerTags" | "actionTags" | "variableTags" | "timerTags" | "customizedIcons" | "companion" | "globalTags" | "globalRegexes" | "customMetadata" | "effects" | "deletedDefaults"
+export type SaveListSyncedSettings = "categories" | "drawSettings" | "overlayCategories" | "templateCategories" | "styles" | "profiles" | "timers" | "variables" | "audioStreams" | "audioPlaylists" | "scriptures" | "hymnals" | "scriptureSettings" | "groups" | "midiIn" | "emitters" | "playerVideos" | "videoMarkers" | "mediaTags" | "playerTags" | "actionTags" | "variableTags" | "timerTags" | "customizedIcons" | "companion" | "globalTags" | "globalRegexes" | "customMetadata" | "effects" | "deletedDefaults"
 
 export type SaveListSettings =
     | "initialized"
@@ -53,7 +53,6 @@ export type SaveListSettings =
     | "calendarAddShow"
     | "metronome"
     | "audioEffects"
-    | "eqPresets"
     | "effectsLibrary"
     | "special"
     | "timeline"

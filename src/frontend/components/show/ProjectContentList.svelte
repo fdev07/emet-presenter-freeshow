@@ -209,7 +209,7 @@
     let canAddToProject = false
     $: if ($contextActive && $selected) checkCanAddToProject()
     else canAddToProject = false
-    const validIds = ["show_drawer", "player", "media", "audio", "overlay"]
+    const validIds = ["show_drawer", "player", "web", "media", "audio", "overlay"]
 
     function checkCanAddToProject() {
         canAddToProject = false
@@ -225,6 +225,7 @@
 
         if ($selected.id === "overlay") data = data.map((id: string) => ({ id, type: "overlay" }))
         else if ($selected.id === "player") data = data.map((id: string) => ({ id, type: "player", data: { type: $playerVideos[id]?.type, id: $playerVideos[id]?.id, name: $playerVideos[id]?.name } }))
+        else if ($selected.id === "web") data = data.map((id: string) => ({ id: $playerVideos[id]?.id, name: $playerVideos[id]?.name, type: "web", data: { url: $playerVideos[id]?.id, name: $playerVideos[id]?.name } }))
         else if ($selected.id === "audio") data = data.filter((a) => a.path).map(({ path, name }) => ({ id: path, name, type: "audio" }))
         else if ($selected.id === "media")
             data = data

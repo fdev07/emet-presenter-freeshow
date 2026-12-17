@@ -13,6 +13,7 @@ import { newToast } from "../utils/common"
 
 type CanvaPresentationData = {
     designId: string
+    slug?: string
     presentationName?: string
     providerId?: ContentProviderId
 }
@@ -194,7 +195,7 @@ async function getCanvaShow(showId: string) {
     return currentShow
 }
 
-async function createCanvaShow({ designId, presentationName = "Canva presentation", providerId = "canva" }: CanvaPresentationData, showId: string): Promise<Show> {
+async function createCanvaShow({ designId, slug, presentationName = "Canva presentation", providerId = "canva" }: CanvaPresentationData, showId: string): Promise<Show> {
     if (!designId) throw new Error("Missing Canva design ID")
 
     const slides = await requestMain(Main.GET_PROVIDER_CONTENT, { providerId, key: `presentation:${designId}` }, undefined, CANVA_PREVIEW_TIMEOUT)
@@ -204,7 +205,7 @@ async function createCanvaShow({ designId, presentationName = "Canva presentatio
     const show = new ShowObj(false, "presentation", layoutId, Date.now(), false)
     show.name = checkName(presentationName, showId)
     show.origin = "canva"
-    show.reference = { type: "canva", data: { designId, presentationName } }
+    show.reference = { type: "canva", data: { designId, slug, presentationName } }
 
     const { showSlides, layoutSlides, media } = buildCanvaSlideData(slides, designId)
 

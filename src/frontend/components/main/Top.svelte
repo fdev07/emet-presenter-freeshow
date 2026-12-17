@@ -91,7 +91,7 @@
     </div>
 {/if}
 
-<div class="top" class:drag={!isWindows}>
+<div class="top app-top" class:drag={!isWindows}>
     <!-- {#if !isWindows}
     <div class="dragZone" />
     {/if} -->
@@ -99,17 +99,13 @@
         {#if !$saved && $os.platform !== "win32"}
             <div class="unsaved" />
         {/if}
-        <!-- logo -->
-        <h1 style="align-self: center;width: 100%;padding: 0px 10px;text-align: center;font-size: 1.8em;">FreeShow</h1>
-        <!-- <div class="logo">
-            <img style="height: 35px;" src="./import-logos/freeshow.webp" alt="FreeShow-logo" draggable={false} />
-            <h1 style="color: var(--text);font-size: 1.7em;">FreeShow</h1>
-        </div> -->
+        <h1 class="brand"><span>Emet</span><small>Presenter</small></h1>
     </span>
     <span>
         <TopButton id="show" />
         <TopButton id="edit" disabled={editDisabled} />
         <TopButton id="stage" />
+        <TopButton id="audio" />
     </span>
     <span style="width: var(--navigation-width);justify-content: flex-end;">
         <TopButton id="draw" red={$drawTool === "fill" || ($drawTool === "zoom" && $drawSettings.zoom?.size !== 100) || !!($drawTool === "paint" && $paintCache?.length)} hideLabel />
@@ -173,6 +169,30 @@
     }
     .top span {
         display: flex;
+    }
+
+    .brand {
+        align-items: center;
+        color: var(--text);
+        display: flex;
+        font-family: "CMGSans", var(--font-family);
+        font-size: 1.36em;
+        gap: 7px;
+        height: 100%;
+        justify-content: center;
+        letter-spacing: 0.08em;
+        padding: 0 10px;
+        text-align: center;
+        text-transform: uppercase;
+        width: 100%;
+    }
+
+    .brand small {
+        color: var(--secondary);
+        font-size: 0.46em;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        margin-top: 2px;
     }
 
     .top.drag {

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { customActionActivation } from "./components/actions/actions"
+    import AudioPage from "./components/audio/AudioPage.svelte"
     import DrawTabs from "./components/draw/DrawTabs.svelte"
     import Navigation from "./components/edit/Navigation.svelte"
     import LazyLoad from "./components/helpers/LazyLoad.svelte"
@@ -37,8 +38,8 @@
     {/if}
     <div class="row">
         <Resizeable id="leftPanel">
-            <div class="left">
-                {#if page === "show"}
+            <div class="left workspace-left">
+                {#if page === "show" || page === "audio"}
                     {#key $activeProfile}
                         <Projects />
                     {/key}
@@ -54,7 +55,7 @@
             </div>
         </Resizeable>
 
-        <div class="center">
+        <div class="center workspace-center">
             {#if page === "show"}
                 {#if $focusMode}
                     <LazyLoad component={() => import("./components/show/focus/FocusMode.svelte")} show={$focusMode} />
@@ -69,13 +70,15 @@
                 <LazyLoad component={() => import("./components/settings/Settings.svelte")} show={page === "settings"} />
             {:else if page === "stage"}
                 <LazyLoad component={() => import("./components/stage/StageLayout.svelte")} show={page === "stage"} />
+            {:else if page === "audio"}
+                <AudioPage />
             {/if}
         </div>
 
         <Resizeable id="rightPanel" let:width side="right">
-            <div class="right" class:row={width > DEFAULT_WIDTH * 1.8}>
+            <div class="right workspace-right" class:row={width > DEFAULT_WIDTH * 1.8}>
                 <Preview />
-                {#if page === "show"}
+                {#if page === "show" || page === "audio"}
                     {#if $activeShow && ($activeShow.type === "show" || $activeShow.type === undefined) && !$focusMode}
                         <ShowTools />
                     {/if}
@@ -112,8 +115,8 @@
         </Resizeable>
     {/if}
 
-    {#if $loaded && (page === "show" || page === "edit")}
-        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "show" || page === "edit")} />
+    {#if $loaded && (page === "show" || page === "edit" || page === "audio")}
+        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "show" || page === "edit" || page === "audio")} />
     {/if}
 
     {#if $showChangeProfileMenu && $activeProfile !== null}

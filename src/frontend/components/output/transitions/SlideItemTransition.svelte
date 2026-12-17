@@ -54,7 +54,10 @@
         // auto size delay
         if (!outDelay) {
             let customTemplate = getStyleTemplate(outSlide, currentStyle)
-            if (!Object.keys(customTemplate).length && outSlide?.id === "temp") customTemplate = $templates[$scriptureSettings.template] || {}
+            if (!Object.keys(customTemplate).length && outSlide?.id === "temp") {
+                const fallbackTemplateId = outSlide?.templateContext === "hymnal" ? $scriptureSettings.hymnalTemplate : $scriptureSettings.template
+                customTemplate = $templates[fallbackTemplateId] || {}
+            }
 
             // only keep the legacy autosize delay when nothing has pre-populated a font size yet
             const templateNeedsAutoSize = Object.keys(customTemplate).length ? slideHasAutoSizeItem(customTemplate) : false

@@ -224,11 +224,12 @@
     // LINES
 
     $: outSlide = currentOutput.out?.slide
-    $: ref = outSlide ? (outSlide?.id === "temp" ? [{ temp: true, items: outSlide.tempItems, id: "" }] : _show(outSlide.id).layouts([outSlide.layout]).ref()[0] || []) : []
+    $: isTempSlide = outSlide?.id === "temp" || outSlide?.type === "quick_timer"
+    $: ref = outSlide ? (isTempSlide ? [{ temp: true, items: outSlide.tempItems, id: "" }] : _show(outSlide.id).layouts([outSlide.layout]).ref()[0] || []) : []
     let linesIndex: null | number = null
     let maxLines: null | number = null
     $: amountOfLinesToShow = getFewestOutputLines($outputs)
-    $: showSlide = outSlide?.index !== undefined && ref ? _show(outSlide.id).slides([ref[outSlide.index]?.id]).get()?.[0] : null
+    $: showSlide = outSlide?.index !== undefined && ref ? (isTempSlide ? { items: outSlide.tempItems || [] } : _show(outSlide.id).slides([ref[outSlide.index]?.id]).get()?.[0]) : null
     $: slideLines = showSlide ? getItemWithMostLines(showSlide) : null
     $: maxLines = slideLines && amountOfLinesToShow && amountOfLinesToShow < slideLines ? Math.ceil(slideLines / amountOfLinesToShow) : null
     $: outputLine = amountOfLinesToShow && outSlide ? outSlide.line || 0 : null

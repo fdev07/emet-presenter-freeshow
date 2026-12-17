@@ -3,7 +3,6 @@ import { CLOUD, CONTROLLER, NDI, OUTPUT, OUTPUT_STREAM, REMOTE, STAGE } from "..
 import type { ClientMessage } from "../../types/Socket"
 import { AudioAnalyser } from "../audio/audioAnalyser"
 import { AudioAnalyserMerger } from "../audio/audioAnalyserMerger"
-import { setEqualizerEnabled, updateEqualizerBands } from "../audio/effects/audioEqualizer"
 import { runAction } from "../components/actions/actions"
 import { clone } from "../components/helpers/array"
 import { checkNextAfterMedia } from "../components/helpers/showActions"
@@ -15,6 +14,7 @@ import {
     activeProject,
     activeShow,
     activeTimers,
+    timerMessage,
     alertMessage,
     allOutputs,
     audioChannelsData,
@@ -141,6 +141,7 @@ const receiveOUTPUTasMAIN: any = {
         if (!data.id) return
 
         if (data.channels) AudioAnalyserMerger.addChannels(data.id, data.channels)
+        if (data.spectrumData?.length) AudioAnalyser.externalSpectrumData = new Uint8Array(data.spectrumData)
 
         playingVideos.update((playingVideo) => {
             const existing = playingVideo.findIndex((a) => a.id === data.id)
@@ -159,8 +160,9 @@ const receiveOUTPUTasMAIN: any = {
             return playingVideo
         })
 
-        if (data.stop && !AudioAnalyser.shouldAnalyse()) {
-            AudioAnalyserMerger.stop()
+        if (data.stop) {
+            AudioAnalyser.externalSpectrumData = null
+            if (!AudioAnalyser.shouldAnalyse()) AudioAnalyserMerger.stop()
         }
     },
     MOVE: (data) => {
@@ -312,6 +314,7 @@ export const receiveOUTPUTasOUTPUT: any = {
     SPECIAL: (a: any) => clone(special.set(a)),
     SLIDE_TIMELINE_SPEED_MULTIPLIER: (a: any) => slideTimelineSpeedMultiplier.set(a),
     ACTIVE_TIMERS: (a: any) => activeTimers.set(a),
+    TIMER_MESSAGE: (a: any) => timerMessage.set(a || { text: "", stamp: 0 }),
     // POSITION: (a: any) => outputPosition.set(a),
     PLAYER_VIDEOS: (a: any) => playerVideos.set(a),
     STAGE: (a: any) => stageShows.set(a),
@@ -333,11 +336,6 @@ export const receiveOUTPUTasOUTPUT: any = {
 
     AUDIO_EFFECTS: (a: any) => {
         audioEffects.set(a)
-
-        if (a.main?.equalizer) {
-            setEqualizerEnabled(a.main.equalizer.enabled)
-            updateEqualizerBands(a.main.equalizer.bands)
-        }
     },
 
     METRONOME: (a: any) => metronome.set(a),

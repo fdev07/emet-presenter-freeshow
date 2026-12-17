@@ -3,7 +3,8 @@
     import type { MediaStyle } from "../../../types/Main"
     import type { Item, Media, Show, Slide, SlideData } from "../../../types/Show"
     import { removeTagsAndContent } from "../../show/slides"
-    import { activeEdit, activePage, activeTimers, effects, focusMode, fullColors, groups, media, outputs, overlays, refreshListBoxes, refreshSlideThumbnails, slideNotesActive, slidesOptions, slideTimers, special, styles, textEditActive } from "../../stores"
+    import { activeEdit, activePage, activeTimers, effects, focusMode, fullColors, groups, media, outputs, overlays, refreshListBoxes, refreshSlideThumbnails, slideNotesActive, slidesOptions, slideTimers, special, styles, templates, textEditActive } from "../../stores"
+    import { buildNativeTemplateCodeItem } from "../edit/scripts/nativeTemplateCode"
     import { wait } from "../../utils/common"
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
@@ -225,6 +226,22 @@
         itemsList = setTemplateStyle(null, currentStyle, itemsList, outputId, slide?.customDynamicValues)
     }
 
+    // code layer preview: the slide's own code wins over the assigned template's
+    $: thumbSlideCode = slide?.code && [slide.code.html, slide.code.css, slide.code.js].some((value) => value?.trim()) ? slide.code : null
+    $: thumbTemplate = $templates[slide?.settings?.template || show?.settings?.template || ""] || null
+    $: thumbCodeSource = thumbSlideCode ? ({ ...(thumbTemplate || {}), code: thumbSlideCode } as any) : thumbTemplate
+    $: thumbCodeItem =
+        thumbCodeSource?.code && [thumbCodeSource.code.html, thumbCodeSource.code.css, thumbCodeSource.code.js].some((value) => value?.trim())
+            ? buildNativeTemplateCodeItem(thumbCodeSource, slide?.customDynamicValues || {}, itemsList, "show", {
+                  title: show?.name || "",
+                  name: show?.name || "",
+                  slide: index + 1,
+                  slides: Object.keys(show?.slides || {}).length || 1
+              })
+            : null
+    // thumbnails only need the first frames: stop template animations afterwards
+    $: thumbCodeItemFrozen = thumbCodeItem ? { ...thumbCodeItem, customTemplate: { ...thumbCodeItem.customTemplate!, freezeAfter: 2000 } } : null
+
     // $: styleTemplate = getStyleTemplate(null, currentStyle)
     // || styleTemplate.settings?.backgroundColor
 
@@ -323,6 +340,13 @@
                                 {/each}
                             {/if}
                         {/each}
+                    {/if}
+
+                    <!-- code layer from slide/template -->
+                    {#if thumbCodeItemFrozen}
+                        <div class="thumbCodeLayer">
+                            <Textbox item={thumbCodeItemFrozen} ref={{ type: "show", showId, id: slide.id || "" }} />
+                        </div>
                     {/if}
 
                     <!-- text content -->
@@ -465,6 +489,16 @@
         position: relative;
         padding: 2px;
         /* height: fit-content; */
+    }
+
+    /* capa de código en la miniatura: solo vista, aislada */
+    .thumbCodeLayer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+    }
+    .thumbCodeLayer :global(.item) {
+        pointer-events: none !important;
     }
 
     .slide {

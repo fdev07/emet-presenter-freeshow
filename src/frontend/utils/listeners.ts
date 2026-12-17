@@ -14,6 +14,7 @@ import {
     activeScripture,
     activeShow,
     activeTimers,
+    timerMessage,
     audioChannelsData,
     audioData,
     audioEffects,
@@ -353,6 +354,9 @@ export function storeSubscriber() {
         // REMOTE
         send(REMOTE, ["TIMERS"], data)
     })
+    timerMessage.subscribe((data) => {
+        send(OUTPUT, ["TIMER_MESSAGE"], data)
+    })
     activeTimers.subscribe((data) => {
         send(OUTPUT, ["ACTIVE_TIMERS"], data)
 
@@ -528,6 +532,7 @@ const initalOutputData = {
     MEDIA: "media",
     EFFECTS: "effects",
     TIMERS: "timers",
+    TIMER_MESSAGE: "timerMessage",
     VARIABLES: "variables",
     TIME_FORMAT: "timeFormat",
 

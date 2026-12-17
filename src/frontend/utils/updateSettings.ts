@@ -37,7 +37,6 @@ import {
     effects,
     effectsLibrary,
     emitters,
-    eqPresets,
     formatNewShow,
     fullColors,
     gain,
@@ -91,7 +90,7 @@ import {
 } from "../stores"
 import { OUTPUT } from "./../../types/Channels"
 import type { SaveListSettings, SaveListSyncedSettings } from "./../../types/Save"
-import { maxConnections, outputs, scriptureSettings, scriptures, splitLines, transitionData, volume } from "./../stores"
+import { maxConnections, outputs, scriptureSettings, scriptures, splitLines, transitionData, volume, hymnals } from "./../stores"
 import { checkForUpdates } from "./checkForUpdates"
 import { isMainWindow, startAutosave } from "./common"
 import { setLanguage } from "./language"
@@ -115,12 +114,6 @@ export function updateSyncedSettings(data: any) {
 export function updateSettings(data: any) {
     console.log("updateSettings CALLED!", Object.keys(data))
     // pre v0.8.2 (data contains SaveListSyncedSettings, but it gets overwritten and removed on first save)
-
-    // pre v1.6.1 (equalizerConfig was not in audioEffects)
-    if (data.equalizerConfig && !data.audioEffects?.main) {
-        data.audioEffects = { main: { equalizer: clone(data.equalizerConfig) } }
-        delete data.equalizerConfig
-    }
 
     Object.entries(data).forEach(([key, value]: any) => {
         if (updateList[key as SaveListSettings]) updateList[key as SaveListSettings](value)
@@ -243,6 +236,9 @@ export function restartOutputs(specificId = "") {
 }
 
 export function updateThemeValues(themeValues: Themes) {
+    if (themeValues?.appearance) document.documentElement.dataset.appearance = themeValues.appearance
+    else delete document.documentElement.dataset.appearance
+
     if (!themeValues?.colors) return
 
     Object.entries(themeValues.colors || {}).forEach(([key, value]) => document.documentElement.style.setProperty("--" + key, value))
@@ -350,7 +346,15 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     playerVideos: (v: any) => playerVideos.set(v),
     resized: (v: any) => resized.set(v),
     scriptures: (v: any) => scriptures.set(v),
-    scriptureSettings: (v: any) => scriptureSettings.set(v),
+    hymnals: (v: any) => hymnals.set(v || {}),
+    scriptureSettings: (v: any) =>
+        scriptureSettings.set({
+            ...v,
+            // These modules historically shared `template`. Seed Hymnal once
+            // from that value, then persist all three selections separately.
+            hymnalTemplate: v.hymnalTemplate || v.template || "scripture",
+            timerTemplate: v.timerTemplate || ""
+        }),
     slidesOptions: (v: any) => slidesOptions.set(v),
     splitLines: (v: any) => splitLines.set(v),
     templateCategories: (v: any) => templateCategories.set(v),
@@ -377,7 +381,6 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     calendarAddShow: (v: any) => calendarAddShow.set(v),
     metronome: (v: any) => metronome.set(v),
     audioEffects: (v: any) => audioEffects.set(v),
-    eqPresets: (v: any) => eqPresets.set(v),
     effectsLibrary: (v: any) => effectsLibrary.set(v),
     globalTags: (v: any) => globalTags.set(v),
     globalRegexes: (v: any) => globalRegexes.set(v),

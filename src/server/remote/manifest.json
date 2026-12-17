@@ -1,12 +1,12 @@
 {
     "$schema": "https://json.schemastore.org/web-manifest-combined.json",
-    "name": "RemoteShow",
-    "short_name": "RemoteShow",
+    "name": "Emet Presenter Remote",
+    "short_name": "Emet Remote",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#242832",
     "theme_color": "#242832",
-    "description": "A remote for FreeShow.",
+    "description": "Remote control for Emet Presenter.",
     "icons": [
         {
             "src": "icon.png",

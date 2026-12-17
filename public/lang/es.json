@@ -20,6 +20,7 @@
         "show": "Presentación",
         "project": "Proyecto",
         "template": "Plantilla",
+        "template_code": "Código de plantilla",
         "theme": "Tema",
         "clipboard": "Portapapeles",
         "text": "Archivo de texto"
@@ -294,7 +295,9 @@
         "_title_settings": "Ajustes",
         "_title_display": "Presentar",
         "_title_display_stop": "Detener presentación",
-        "again_confirm": "Hacer clic otra vez para confirmar"
+        "again_confirm": "Hacer clic otra vez para confirmar",
+        "audio": "Audio",
+        "_title_audio": "Mezclador de audio"
     },
     "empty": {
         "general": "Seleccionar un proyecto",
@@ -346,7 +349,10 @@
         "video_unavailable": "¿El video no está disponible? El creador ha deshabilitado las incrustaciones en el video.",
         "folder_exists": "Esta carpeta ya existe",
         "uri": "No se pudo analizar el nombre del audio. Por favor, cambiar el nombre del archivo",
-        "ip": "No se pudo obtener la dirección IP del dispositivo. Ir a la configuración Wi-Fi de la computadora para encontrar la dirección IPv4 local."
+        "ip": "No se pudo obtener la dirección IP del dispositivo. Ir a la configuración Wi-Fi de la computadora para encontrar la dirección IPv4 local.",
+        "libreoffice_not_found": "Microsoft PowerPoint no está disponible y LibreOffice no está instalado o no se pudo encontrar.",
+        "powerpoint_pdf_conversion": "No se pudo convertir la presentación a PDF.",
+        "powerpoint_pdf_engines_failed": "Microsoft PowerPoint no pudo exportar el PDF y LibreOffice tampoco pudo completar el respaldo. En macOS, permite que Emet Presenter controle Microsoft PowerPoint en Configuración del Sistema > Privacidad y seguridad > Automatización, o verifica la presentación y la instalación de LibreOffice."
     },
     "meta": {
         "number": "Número",
@@ -427,7 +433,8 @@
         "triggers": "Disparadores",
         "templates": "Plantillas",
         "web": "Navegador",
-        "search_tip": "Búsqueda de contenido de la gaveta"
+        "search_tip": "Búsqueda de contenido de la gaveta",
+        "hymnal": "Himnario"
     },
     "category": {
         "all": "Todo",
@@ -544,7 +551,7 @@
         "timecode": "Código de tiempo",
         "drawer_search_options": "Opciones de búsqueda",
         "template_info": "Información de plantilla",
-        "initialize": "Bienvenido a FreeShow",
+        "initialize": "Bienvenido a Emet Presenter",
         "unsaved": "¿Seguro que desea salir?",
         "cancel": "Cancelar",
         "continue": "Continuar",
@@ -591,7 +598,15 @@
         "midi_no_project": "Se recibió un disparador para cambiar el proyecto, pero no se encontró ningún proyecto en el índice:",
         "midi_no_show": "Se recibió el disparador para iniciar la diapositiva, pero no la presentación activa.",
         "midi_no_slide": "Se recibió el disparador para iniciar la diapositiva, pero no se encontró ninguna diapositiva en el índice:",
-        "midi_no_velocity": "Se recibió la señal MIDI, pero sin velocidad, de manera predeterminada al primer índice."
+        "midi_no_velocity": "Se recibió la señal MIDI, pero sin velocidad, de manera predeterminada al primer índice.",
+        "powerpoint_pdf_exported": "PDF creado con Microsoft PowerPoint.",
+        "powerpoint_pdf_fallback": "PowerPoint no pudo exportar el PDF. Intentando con LibreOffice...",
+        "libreoffice_pdf_exported": "PDF creado con LibreOffice."
+    },
+    "canva": {
+        "present_live": "Presentar en vivo",
+        "login": "Iniciar sesión en Canva",
+        "from_link": "Presentar desde un enlace"
     },
     "new": {
         "create": "Crear nuevo",
@@ -707,8 +722,12 @@
         "import_project_file": "Se ha encontrado un nuevo archivo de proyecto. ¿Desea importarlo?",
         "pdf_single_page": "Renderizar como un solo documento",
         "convert_to_images": "Convertir a imágenes",
+        "powerpoint_pdf": "PDF de alta calidad (recomendado)",
+        "powerpoint_pdf_tip": "Mantiene cada diapositiva nítida y visualmente fiel. Es estática y no editable. Usa Microsoft PowerPoint cuando está disponible y LibreOffice como respaldo.",
+        "powerpoint_editable": "Presentación editable",
+        "powerpoint_editable_tip": "Convierte los elementos de PowerPoint en objetos de FreeShow. Parte del formato puede cambiar.",
         "ppt_to_pdf": "Ver como diapositivas visuales",
-        "ppt_to_pdf_tip": "Re-importar este PowerPoint como PDF para ver las diapositivas reales (requiere LibreOffice)",
+        "ppt_to_pdf_tip": "Reimportar este PowerPoint como PDF estático de alta calidad (PowerPoint primero, LibreOffice como respaldo)",
         "converting": "Convirtiendo...",
         "closing": "Cerrando aplicación...",
         "remove_template_from_show": "Quitar plantilla de la presentación",
@@ -1022,6 +1041,7 @@
         "background_media": "Multimedia de fondo",
         "overlay_content": "Añadir contenido superpuesto",
         "different_first_template": "Plantilla personalizada en la primera diapositiva",
+        "hide_hymn_title": "Ocultar portada/título del himno (lower thirds)",
         "max_lines_per_slide": "Máximo de líneas por diapositiva",
         "break_long_lines": "Romper lineas largas",
         "break_long_lines_tip": "Romper línea si es más larga que las palabras colocadas",
@@ -1141,6 +1161,7 @@
         "screen": "Pantalla",
         "video": "Video",
         "mirror": "Espejo",
+        "output_window": "Ventana de output",
         "clock": "Reloj",
         "events": "Eventos",
         "weather": "Clima",
@@ -1205,7 +1226,31 @@
         "edit": "Editar",
         "create": "Crear",
         "line": "Línea",
-        "mask": "Máscara"
+        "mask": "Máscara",
+        "designs": "Diseños del timer",
+        "design_help": "Este diseño se usará al enviar el timer rápidamente al output.",
+        "choose_design": "Seleccionar diseño",
+        "design_minimal": "Minimal",
+        "design_bar": "Barra",
+        "design_ring": "Círculo",
+        "design_particles": "Partículas",
+        "images": "Imágenes",
+        "background_image": "Imagen de fondo",
+        "particle_image": "Imagen de partículas",
+        "particle_help": "La imagen se recorta en partículas grandes que desaparecen al terminar el tiempo.",
+        "live_preview": "Vista en vivo",
+        "template_editor": "Plantilla HTML / CSS",
+        "template_library": "Plantillas de timer",
+        "global_template_help": "La plantilla seleccionada se usa en todos los timers de la lista.",
+        "auto_saved": "Guardado automático",
+        "variables": "Variables",
+        "variables_help": "Haz clic para insertar",
+        "css_variables_help": "En CSS también puedes usar --timer-progress, --timer-color, --timer-seconds y --timer-background-image.",
+        "select_for_design": "Selecciona un timer",
+        "select_for_design_help": "Haz clic en un timer de la lista para editar su plantilla HTML y CSS.",
+        "adjust_amount": "Seleccionar cuánto tiempo ajustar",
+        "subtract_time": "Restar {} segundos",
+        "add_time": "Agregar {} segundos"
     },
     "clock": {
         "type": "Tipo",
@@ -1335,6 +1380,7 @@
         "all_lines": "Todas las líneas",
         "override_with_template": "Anular diapositiva con plantilla",
         "override_scripture_with_template": "Anular Escrituras con plantilla",
+        "override_hymnal_with_template": "Anular Himnario con plantilla",
         "overrided_value": "Una plantilla pudiera anular este valor",
         "active_layers": "Capas activas",
         "window": "Ventana",
@@ -1429,7 +1475,8 @@
         "reduced": "Reducido",
         "full": "Lleno",
         "section_trigger_action": "Activar acción al navegar la presentación hacia una sección",
-        "rss": "RSS"
+        "rss": "RSS",
+        "active_output": "Output activo"
     },
     "output": {
         "state_inactive": "Inactivo",
@@ -1721,5 +1768,15 @@
         "translation_description_multiline": "Agregar todos los idiomas en un único cuadro de texto en líneas alternas. (Como en Songbeamer)",
         "translation_description_textboxes": "Agregar cada idioma como un cuadro de texto separado a la diapositiva.",
         "translation_description_layouts": "Crear un conjunto único de diapositivas y un diseño para cada idioma."
+    },
+    "web": {
+        "add_link": "Agregar enlace web",
+        "format": "Formato",
+        "width": "Ancho",
+        "height": "Alto",
+        "send_to_output": "Enviar a la salida",
+        "go": "Ir",
+        "forward": "Adelante",
+        "refresh": "Recargar"
     }
 }

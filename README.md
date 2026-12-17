@@ -1,3 +1,35 @@
+# Emet Presenter (versión basada en FreeShow)
+
+Versión modificada de [FreeShow](https://github.com/ChurchApps/FreeShow) 1.6.2-beta.1, de ChurchApps.
+**Proyecto descontinuado:** se comparte como referencia y ya no recibe mantenimiento. No es una versión oficial de FreeShow ni tiene relación con ChurchApps.
+
+## Qué cambia respecto a FreeShow
+
+- **Varias salidas:** arrastrar media a una salida específica, intercambiar contenido entre salidas, limpiar y controlar el video de cada una por separado, y salidas vinculadas (clon).
+- **Himnario:** pestaña propia con letra, audio o pista, y plantilla independiente por estilo.
+- **Plantillas con código:** capa de HTML, CSS y JavaScript dentro de las plantillas nativas.
+- **Temporizadores:** plantillas visuales, ajuste rápido y control remoto desde el navegador.
+- **Descargas en línea:** analizar un enlace y elegir la calidad, con `yt-dlp`.
+- **PowerPoint:** importar como PDF de alta calidad, con PowerPoint o LibreOffice.
+- **Canva y páginas web** como contenido para presentar.
+- **Audio:** página de mezcla. Se quitó el ecualizador original.
+
+Los detalles técnicos están en [tech.md](tech.md), [memory.md](memory.md) y [docs/plans](docs/plans).
+Para ver solo los cambios en el código: `git diff a2f34e2a HEAD`.
+
+## Para usarlo
+
+Con Node.js y Python 3.12 instalados: `npm install` y luego `npm start`.
+El himnario no incluye letras ni audios; hay que importar los propios. Para Canva hacen falta credenciales propias.
+
+## Licencia
+
+GPL-3.0, igual que FreeShow (ver [LICENSE](LICENSE)). Modificado entre junio y diciembre de 2026.
+
+---
+
+_Lo que sigue es el README original de FreeShow._
+
 <p align='center'>
  <a href='https://freeshow.app/'>
   <img src='https://github.com/ChurchApps/FreeShow/assets/17619496/02ac9807-1f47-47fc-b895-b35f857c2b57' width=150 />

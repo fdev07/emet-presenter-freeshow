@@ -13,6 +13,7 @@ const serverId = process.env.VITE_SERVER_ID || process.argv.find(arg => arg.star
 const servers = {
   remote: { typescript: true },
   stage: { typescript: true },
+  stagetimer: { typescript: true },
   controller: { typescript: true },
   output_stream: { typescript: true },
 }
@@ -130,7 +131,7 @@ export default defineConfig({
     svelte({
       preprocess: sveltePreprocess({
         typescript: serverConfig.typescript ? {
-          tsconfigFile: `./config/typescript/tsconfig.server${production ? '.prod' : ''}.json`,
+          tsconfigFile: `./config/typescript/tsconfig.server.json`,
         } : false,
       }),
       compilerOptions: {

@@ -50,12 +50,12 @@ export const outputOptions: BrowserWindowConstructorOptions = {
     hasShadow: false,
     enableLargerThanScreen: true, //
     titleBarStyle: "default", // on mac, electron uses hiddenInset otherwise, which results in rounded corners
+    roundedCorners: false, // disable rounded corners on mac
 
     // fullscreen: true,
     // type: "toolbar", // hide from taskbar
     // titleBarStyle: "hidden", // hide titlebar
     // kiosk: true, // fixed window over menu bar
-    // roundedCorners: false, // disable rounded corners on mac
     // thickFrame: false, // remove window shadow and window animations on Windows
     webPreferences: {
         preload: join(__dirname, "..", "preload"),

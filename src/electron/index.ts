@@ -17,12 +17,18 @@ import { autoErrorReport } from "./IPC/responsesMain"
 import { receiveNDI } from "./ndi/talk"
 import { OutputHelper } from "./output/OutputHelper"
 import { callClose, exitApp, saveAndClose } from "./utils/close"
-import { isDraggableAreaVisible, isWithinDisplayBounds, mainWindowInitialize, openDevTools, parseCommandLineArgs, waitForBundle } from "./utils/init"
+import { isDraggableAreaVisible, isWithinDisplayBounds, mainWindowInitialize, parseCommandLineArgs, waitForBundle } from "./utils/init"
 import { template } from "./utils/menuTemplate"
 import { spellcheck } from "./utils/spellcheck"
 import { loadingOptions, mainOptions } from "./utils/windowOptions"
 
 // ----- STARTUP -----
+
+// Keep the existing user-data location while exposing the custom product name
+// in native menus and dialogs.
+const existingUserDataPath = app.getPath("userData")
+app.setName("Emet Presenter")
+app.setPath("userData", existingUserDataPath)
 
 // check if app's in production or not
 export const isProd: boolean = process.env.NODE_ENV === "production" || !/[\\/]electron/.exec(process.execPath)
@@ -31,7 +37,7 @@ export const isProd: boolean = process.env.NODE_ENV === "production" || !/[\\/]e
 if (!isProd) process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true"
 
 // development settings
-export const OUTPUT_CONSOLE = true
+export const OUTPUT_CONSOLE = false
 const RECORD_STARTUP_TIME = false
 
 // get os platform
@@ -52,7 +58,7 @@ config.set("loaded", true)
 if (!config.get("loaded")) console.error("Could not get stored data!")
 
 // info
-console.info("Starting FreeShow...")
+console.info("Starting Emet Presenter...")
 if (!isProd) console.info("Building app! (This may take 20-90 seconds)")
 
 // set application menu
@@ -219,7 +225,7 @@ export async function loadWindowContent(window: BrowserWindow, type: null | "out
         // load development environment
         if (mainOutput) {
             await waitForBundle()
-            openDevTools(window)
+            // openDevTools(window)
         }
         window.loadURL("http://localhost:3000").catch(loadingFailed)
     }

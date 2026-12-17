@@ -7,7 +7,6 @@
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import AudioCompressor from "./effects/AudioCompressor.svelte"
     import AudioDelay from "./effects/AudioDelay.svelte"
-    import AudioEqualizer from "./effects/AudioEqualizer.svelte"
     import AudioFilter from "./effects/AudioFilter.svelte"
     import AudioLimiter from "./effects/AudioLimiter.svelte"
     import AudioNoiseGate from "./effects/AudioNoiseGate.svelte"
@@ -26,7 +25,6 @@
 
     // WIP
     $: hasChanged = {
-        equalizer: false,
         filter: false,
         noiseGate: false,
         compressor: false,
@@ -50,32 +48,9 @@
     {$outputs[$activeAudioEffects]?.name}
 {/if} -->
 
-<!-- EQ (Equalizer), compressor, and limiter -->
+<!-- audio effects (filter, compressor, limiter, etc.) -->
 
 <div class="sections">
-    <!-- Equalizer (EQ) -->
-    <div class="section">
-        <div class="title">
-            <MaterialButton style="width: 100%;{hasChanged.equalizer ? 'padding: 4px 12px;' : 'padding: 8px 12px;'}" disabled={hasChanged.equalizer} on:click={() => toggleSection("equalizer")}>
-                <span style="display: flex;gap: 8px;align-items: center;">
-                    <p>{translateText("audio.equalizer")}</p>
-                </span>
-
-                {#if hasChanged.equalizer}
-                    <MaterialButton title="actions.reset" style="pointer-events: all;padding: 4px;" on:click={() => resetSection("equalizer")}>
-                        <Icon id="reset" size={0.8} white />
-                    </MaterialButton>
-                {:else}
-                    <Icon id="arrow_back_modern" class="arrow {expanded['equalizer'] ? 'open' : ''}" size={0.6} style="opacity: 0.5;" white />
-                {/if}
-            </MaterialButton>
-        </div>
-
-        {#if expanded["equalizer"]}
-            <AudioEqualizer />
-        {/if}
-    </div>
-
     <!-- Filter -->
     <div class="section">
         <div class="title">

@@ -3,6 +3,7 @@
     import { activeShow, labelsDisabled, showsCache } from "../../stores"
     import { _show } from "../helpers/shows"
     import Tabs from "../main/Tabs.svelte"
+    import AudioMixerTool from "./tools/AudioMixerTool.svelte"
     import Media from "./tools/Media.svelte"
     import Metadata from "./tools/Metadata.svelte"
     import SlideGroups from "./tools/SlideGroups.svelte"
@@ -10,7 +11,8 @@
     const tabs: TabsObj = {
         groups: { name: "tools.groups", icon: "groups" },
         metadata: { name: "tools.metadata", icon: "info" },
-        media: { name: "tools.media", icon: "media", remove: true }
+        media: { name: "tools.media", icon: "media", remove: true },
+        audio: { name: "tools.audio", icon: "audio" }
     }
     let active: string = Object.keys(tabs)[0]
 
@@ -56,6 +58,10 @@
             {:else if active === "metadata"}
                 <div class="content">
                     <Metadata />
+                </div>
+            {:else if active === "audio"}
+                <div class="content">
+                    <AudioMixerTool />
                 </div>
             {/if}
         {/if}

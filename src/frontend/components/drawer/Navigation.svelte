@@ -8,8 +8,10 @@
     import ScriptureTabs from "./navigation/ScriptureTabs.svelte"
     import ShowsTabs from "./navigation/ShowsTabs.svelte"
     import TemplatesTabs from "./navigation/TemplatesTabs.svelte"
+    import TimersTabs from "./navigation/TimersTabs.svelte"
+    import HymnalTabs from "./navigation/HymnalTabs.svelte"
 
-    export let id: "shows" | "media" | "overlays" | "audio" | "effects" | "scripture" | "calendar" | "functions" | "templates" | "timers"
+    export let id: "shows" | "media" | "overlays" | "audio" | "effects" | "scripture" | "calendar" | "functions" | "templates" | "timers" | "hymnal"
 </script>
 
 <div class="main">
@@ -18,8 +20,12 @@
             <ScriptureTabs />
         {:else if id === "calendar"}
             <CalendarTabs />
+        {:else if id === "timers"}
+            <TimersTabs />
         {:else if id === "functions"}
             <FunctionsTabs />
+        {:else if id === "hymnal"}
+            <HymnalTabs />
         {:else}
             <DropArea id="navigation" selectChildren>
                 {#if id === "shows"}

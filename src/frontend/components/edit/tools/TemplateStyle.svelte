@@ -13,6 +13,7 @@
     import MaterialFilePicker from "../../inputs/MaterialFilePicker.svelte"
     import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
     import MaterialPopupButton from "../../inputs/MaterialPopupButton.svelte"
+    import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
 
     $: templateId = $activeEdit?.id || ""
     $: template = $templates[templateId] || {}
@@ -99,6 +100,8 @@
         </div>
 
         <MaterialDropdown label="edit.overlay_content" options={overlayList} value={settings.overlayId || ""} on:change={(e) => setValue(e.detail, "overlayId")} allowEmpty />
+
+        <MaterialToggleSwitch label="edit.hide_hymn_title" checked={settings.hideHymnTitle} defaultValue={false} on:change={(e) => setValue(e.detail, "hideHymnTitle")} />
 
         <InputRow>
             <MaterialPopupButton

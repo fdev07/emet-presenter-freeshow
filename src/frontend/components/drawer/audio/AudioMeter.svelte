@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { AudioAnalyser } from "../../../audio/audioAnalyser"
     import { AudioAnalyserMerger } from "../../../audio/audioAnalyserMerger"
     import { audioChannels, audioChannelsData } from "../../../stores"
 
@@ -11,7 +12,9 @@
     let highestDB: { timeout: NodeJS.Timeout; value: number }[] = []
 
     function getDBValue(channelIndex: number, _updater: any) {
-        const dB = channelId === "main" ? $audioChannels[channelIndex]?.dB : AudioAnalyserMerger.getChannels()[channelId]?.[channelIndex]?.dB
+        let dB = channelId === "main"
+            ? $audioChannels[channelIndex]?.dB
+            : (AudioAnalyserMerger.getChannels()[channelId]?.[channelIndex]?.dB ?? AudioAnalyser.getSourceLevel(channelId)[channelIndex]?.dB)
         if (!dB) return AudioAnalyserMerger.dBmax
 
         let value: number = dB.value

@@ -17,7 +17,7 @@
     $: unarchivedCategoriesList = categoriesList.filter((a) => !a.isArchive && profile[a.id] !== "none")
     $: archivedCategoriesList = categoriesList.filter((a) => a.isArchive)
 
-    $: allVisibleOverlays = Object.values($overlays).filter((a) => a && profile[a.category || ""] !== "none")
+    $: allVisibleOverlays = keysToID($overlays).filter((a) => a && !a.quickTimer && !a.id.startsWith("quick_timer_") && profile[a.category || ""] !== "none")
     $: unarchivedOverlays = allVisibleOverlays.filter((a) => a.category === null || !$overlayCategories[a.category]?.isArchive)
     $: uncategorizedOverlaysLength = unarchivedOverlays.filter((a) => a.category === null || !$overlayCategories[a.category]).length
 

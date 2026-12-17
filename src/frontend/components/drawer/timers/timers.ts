@@ -14,7 +14,14 @@ export function getSortedTimers(updater = get(timers), options: { showHours?: bo
     const today = new Date()
 
     let timersList = sortByName(keysToID(updater), "name", true)
-        .sort((a, b) => typeOrder[a.type] - typeOrder[b.type])
+        .sort((a, b) => {
+            const typeDifference = typeOrder[a.type] - typeOrder[b.type]
+            if (typeDifference) return typeDifference
+
+            const aOrder = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER
+            const bOrder = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER
+            return aOrder - bOrder
+        })
         .map((a) => {
             const currentTime = getCurrentTimerValue(a, { id: a.id }, today)
             const timeValue = joinTimeBig(typeof currentTime === "number" ? currentTime : 0, options.showHours)
@@ -198,7 +205,12 @@ export function createNewTimer(name = "") {
     const timerId = uid()
 
     timers.update((a) => {
-        a[timerId] = { name, type: "counter" }
+        const counterOrders = Object.values(a)
+            .filter((timer) => timer.type === "counter")
+            .map((timer) => timer.order)
+            .filter((order): order is number => typeof order === "number")
+        const order = counterOrders.length ? Math.max(...counterOrders) + 1 : undefined
+        a[timerId] = { name, type: "counter", ...(order === undefined ? {} : { order }) }
         return a
     })
 

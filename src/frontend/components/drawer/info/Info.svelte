@@ -10,6 +10,8 @@
     import ScriptureInfo from "./ScriptureInfo.svelte"
     import ShowInfo from "./ShowInfo.svelte"
     import TemplateInfo from "./TemplateInfo.svelte"
+    import TimersInfo from "./TimersInfo.svelte"
+    import HymnalInfo from "./HymnalInfo.svelte"
 
     export let id: string
 </script>
@@ -31,6 +33,10 @@
         <CalendarInfo />
     {:else if !$forceClock && id === "functions"}
         <FunctionsInfo />
+    {:else if !$forceClock && id === "timers"}
+        <TimersInfo />
+    {:else if !$forceClock && id === "hymnal"}
+        <HymnalInfo />
     {:else}
         <Center>
             <Clock />

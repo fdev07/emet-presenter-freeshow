@@ -29,6 +29,7 @@
     export let ratio = 0
     export let mirror = false
     export let preview = false
+    export let disableTransitions = false
     export let styleIdOverride = ""
     export let outOverride: OutData | null = null
 
@@ -145,6 +146,13 @@
         const newOverlayIdsStr = JSON.stringify(overlayIds)
         if (newOverlayIdsStr !== storedOverlayIds) updateOutData("overlays")
     }
+    $: {
+        const newOverlaysStr = JSON.stringify($overlays)
+        if (newOverlaysStr !== storedOverlays) {
+            clonedOverlays = clone($overlays)
+            storedOverlays = newOverlaysStr
+        }
+    }
     $: outOverlays = out.overlays?.filter((id) => !clonedOverlays?.[id]?.placeUnderSlide) || []
     $: outUnderlays = out.overlays?.filter((id) => clonedOverlays?.[id]?.placeUnderSlide) || []
 
@@ -169,11 +177,14 @@
         let newCurrentSlide = getCurrentSlide()
         const newSlideFormatStr = JSON.stringify(formatSlide(newCurrentSlide))
         const curSlideStr = JSON.stringify(currentSlide)
-        if (newSlideFormatStr !== curSlideStr) currentSlide = newCurrentSlide
+        // For drawer temp slides (hymnal, scripture), always update currentSlide so
+        // setTemplateItems re-runs with the new verse's customDynamicValues.
+        // Without this, identical template structures between verses prevent the update.
+        if (newSlideFormatStr !== curSlideStr || slide.id === "temp") currentSlide = newCurrentSlide
 
         function getCurrentSlide() {
             if (!slide && !outputId) return null
-            if (slide.id === "temp" || slide.id === "tempText") return { items: slide.tempItems }
+            if (slide.id === "temp" || slide.id === "tempText" || slide.type === "quick_timer") return { items: slide.tempItems }
             if (!currentLayout) return null
 
             let slideId: string = currentLayout[slide?.index]?.id || ""
@@ -192,20 +203,24 @@
     // slide styling
     // currentSlide?.settings?.resolution
     $: resolution = getResolution(null, { currentOutput, currentStyle }, false, outputId, styleIdOverride)
-    $: transitions = getOutputTransitions(slideData, currentStyle.transition, $transitionData, mirror && !preview)
+    $: transitions = getOutputTransitions(slideData, currentStyle.transition, $transitionData, disableTransitions || (mirror && !preview))
     $: slideFilter = getSlideFilter(slideData)
 
     // custom template
     // WIP revert to old style when output style is reverted to no style (REFRESH OUTPUT)
     $: outputStyle = styleIdOverride || currentOutput?.style
+    // code can also come from the slide itself or from the show's assigned template
+    $: showAssignedTemplateCode = slide?.id && slide.id !== "temp" ? $templates[$showsCache[slide.id]?.settings?.template || ""]?.code : null
     // currentSlide is so the background updates when scripture is removed (if template background on both) - not changed in preview
-    $: if (outputStyle && currentStyle && currentSlide !== undefined) {
+    // temp slides (scripture/hymnal drawer) need the template merge even with no output style, since it injects customDynamicValues into the items
+    $: if ((outputStyle || slide?.id === "temp" || styleTemplate?.code || currentSlide?.code || showAssignedTemplateCode) && currentStyle && currentSlide !== undefined) {
         if (currentSlide) setTemplateItems()
         getStyleTemplateData()
     }
     const setTemplateItems = () => (currentSlide!.items = setTemplateStyle(slide!, currentStyle, currentSlide!.items, outputId, currentSlide!.customDynamicValues))
     let styleTemplate: Template | null = null
-    const getStyleTemplateData = () => (styleTemplate = getStyleTemplate(slide!, currentStyle))
+    const getStyleTemplateData = () => (styleTemplate = getStyleTemplate(slide!, currentStyle, currentSlide?.customDynamicValues))
+    $: if (slide && currentStyle) getStyleTemplateData()
     $: templateBackground = styleTemplate?.settings?.backgroundPath || ""
 
     // lines
@@ -332,7 +347,7 @@
     }
 </script>
 
-<Zoomed id={outputId} background={backgroundColor} checkered={(preview || mirror) && backgroundColor === "transparent"} backgroundDuration={transitions.media?.type === "none" ? 0 : (transitions.media?.duration ?? 800)} align={alignPosition} center {style} {resolution} {mirror} {drawZoom} {cropping} bind:ratio>
+<Zoomed id={outputId} background={backgroundColor} checkered={(preview || mirror) && backgroundColor === "transparent"} backgroundDuration={transitions.media?.type === "none" ? 0 : (transitions.media?.duration ?? 800)} align={alignPosition} center {style} {resolution} {mirror} {preview} {drawZoom} {cropping} bind:ratio>
     <!-- always show style background (behind other backgrounds) -->
     {#if styleBackground && actualSlide?.type !== "pdf"}
         <Background data={styleBackgroundData} {outputId} transition={transitions.media} {currentStyle} {slideFilter} {ratio} animationStyle={animationData.style?.background || ""} mirror styleBackground />
@@ -362,7 +377,7 @@
     <!-- slide -->
     {#if actualSlide?.type === "pdf" && layers.includes("background")}
         <span style="zoom: {1 / ratio};">
-            <PdfOutput slide={actualSlide} {currentStyle} transition={transitions.media} />
+            <PdfOutput slide={actualSlide} transition={transitions.media} />
         </span>
     {:else if actualSlide?.type === "ppt" && layers.includes("slide")}
         <span style="zoom: {1 / ratio};">
@@ -371,7 +386,7 @@
             {/if}
         </span>
     {:else if actualSlide && actualSlide?.type !== "pdf"}
-        <SlideContent {outputId} outSlide={actualSlide} isClearing={isSlideClearing} slideData={actualSlideData} currentSlide={actualCurrentSlide} {currentStyle} {animationData} currentLineId={actualCurrentLineId} {lines} {ratio} {mirror} {preview} transition={transitions.text} transitionEnabled={!mirror || preview} {styleIdOverride} />
+        <SlideContent {outputId} outSlide={actualSlide} isClearing={isSlideClearing} slideData={actualSlideData} currentSlide={actualCurrentSlide} {currentStyle} {animationData} currentLineId={actualCurrentLineId} {lines} {ratio} {mirror} {preview} transition={transitions.text} transitionEnabled={!disableTransitions && (!mirror || preview)} {styleIdOverride} />
 
         <!-- metadata -->
         <Overlay overlay={{ items: currentMetadataItems }} isClearing={isMetadataClearing || isSlideClearing} {outputId} transition={transitions.text} />

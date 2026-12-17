@@ -4,7 +4,7 @@ const path = require("path")
 // This script ensures server files are built during the production build process
 console.log("Building server files with Vite...")
 
-const servers = ["remote", "stage", "controller", "output_stream"]
+const servers = ["remote", "stage", "stagetimer", "controller", "output_stream"]
 const viteConfig = "config/building/vite.config.servers.mjs"
 
 // Build each server sequentially

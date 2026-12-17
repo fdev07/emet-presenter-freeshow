@@ -20,7 +20,7 @@ import { customActionActivation } from "../../actions/actions"
 import { getItemText } from "../../edit/scripts/textStyle"
 import { clone, removeDuplicates } from "../../helpers/array"
 import { history } from "../../helpers/history"
-import { getMediaStyle } from "../../helpers/media"
+import { getMediaStyle, getExtension, getMediaType, getMediaLayerType } from "../../helpers/media"
 import { getAllNormalOutputs, getFirstActiveOutput, setOutput } from "../../helpers/output"
 import { checkName } from "../../helpers/show"
 
@@ -322,7 +322,40 @@ export async function playScripture() {
 
     const [previousSlides, nextSlides] = await Promise.all([getPreviousSlides(), getNextSlides()])
 
-    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0] })
+
+    // Base scripture values built straight from the Bible content, so the
+    // template code layer ({{text}}, {{reference}}, ...) always has data —
+    // the old template system bakes text into items and returns empty
+    // slideDynamicValues. New-system values win when present.
+    const baseVerseTuples: [string, string][] = []
+    selectedChapters.forEach((chapterNumber, chapterIndex) => {
+        const versesText = biblesContent[0].verses?.[chapterIndex] || {}
+        const chapterVerses = sortScriptureSelection([...(selectedVerses[chapterIndex] || [])])
+        chapterVerses.forEach((v) => {
+            const raw = versesText[v]
+            if (raw === undefined) return
+            const plain = String(raw)
+                .replace(/<[^>]+>/g, "")
+                .replace(/!\{(.*?)\}!/g, "$1")
+                .trim()
+            if (!plain) return
+            const { id: verseId } = getVerseIdParts(v)
+            baseVerseTuples.push([selectedChapters.length > 1 ? `${chapterNumber}${getReferenceDivider()}${verseId}` : String(verseId), plain])
+        })
+    })
+
+    const baseDynamicValues: { [key: string]: string | [string, string][] } = {
+        scripture_text: baseVerseTuples,
+        scripture_reference: `${biblesContent[0].book} ${fullReferenceRange || `${biblesContent[0].chapters[0]}:${value}`}`.trim(),
+        scripture_name: (biblesContent[0].version || "").replace(/\([^)]*\)/g, "").trim(),
+        scripture_book: biblesContent[0].book || "",
+        scripture_chapter: String(biblesContent[0].chapters[0] ?? ""),
+        scripture_verses: fullReferenceRange.split(getReferenceDivider())[1] || String(value)
+    }
+    const mergedDynamicValues = { ...baseDynamicValues, ...(slideDynamicValues[0] || {}) }
+
+    // pass templateId so the selected drawer template reaches the output window (scriptureSettings isn't synced there); a style "templateScripture" override still wins per output (see getStyleTemplate)
+    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: mergedDynamicValues, templateId })
 
     // track
     const reference = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()
@@ -333,7 +366,7 @@ export async function playScripture() {
         if (name || apiId) trackScriptureUsage(name, apiId, reference)
     })
 
-    const templateBackground = _template.getSetting("backgroundPath")
+    let templateBackground = _template.getSetting("backgroundPath")
 
     // play template background
     if (!templateBackground) return
@@ -343,7 +376,14 @@ export async function playScripture() {
     const currentStyle = get(styles)[currentOutput?.style || ""] || {}
 
     const mediaStyle = getMediaStyle(get(media)[templateBackground], currentStyle)
-    setOutput("background", { path: templateBackground, loop: true, muted: true, ...mediaStyle })
+
+    const extension = getExtension(templateBackground)
+    const mediaType = getMediaType(extension)
+    const videoType = getMediaLayerType(templateBackground, mediaStyle) || "background"
+    const loop = videoType === "foreground" ? false : true
+    const muted = videoType === "background" ? true : false
+
+    setOutput("background", { path: templateBackground, type: mediaType, loop, muted, ...mediaStyle })
 
     ///
 
@@ -1892,7 +1932,7 @@ function fixHTMLTags(items: Item[]) {
     return items
 }
 
-function getScriptureTemplateId() {
+export function getScriptureTemplateId() {
     const scriptureTemplate = get(scriptureSettings).template || "scripture"
 
     const onlyOneNormalOutput = getAllNormalOutputs().length === 1

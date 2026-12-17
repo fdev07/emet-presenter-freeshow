@@ -111,7 +111,9 @@ export class AudioAnalyserMerger {
         audioChannels.set(mergedChannels)
 
         if (isOutputWindow()) {
-            send(OUTPUT, ["AUDIO_MAIN"], { id: Object.keys(get(outputs))[0], channels: mergedChannels })
+            const spectrumRaw = AudioAnalyser.getSpectrumData()
+            const spectrumData = spectrumRaw.length ? Array.from(spectrumRaw) : undefined
+            send(OUTPUT, ["AUDIO_MAIN"], { id: Object.keys(get(outputs))[0], channels: mergedChannels, spectrumData })
         }
     }
 

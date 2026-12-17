@@ -23,8 +23,11 @@
 
 <div style="text-align: center;">
     <div class="logo">
-        <img style="height: 35px;" src="./import-logos/freeshow.webp" alt="FreeShow-logo" draggable={false} />
-        <h1 style="color: var(--text);font-size: 1.7em;">FreeShow</h1>
+        <div class="mark">E</div>
+        <div class="wordmark">
+            <h1>Emet</h1>
+            <p>Presenter</p>
+        </div>
     </div>
 
     <p style="font-size: 0.8em;margin-top: 2px;">
@@ -94,6 +97,44 @@
         padding: 0px 10px;
         width: 100%;
         gap: 10px;
+    }
+
+    .mark {
+        align-items: center;
+        background: linear-gradient(145deg, var(--secondary), var(--secondary-opacity));
+        border: 1px solid var(--secondary);
+        border-radius: 10px;
+        color: var(--textInvert);
+        display: flex;
+        font-family: "CMGSans", var(--font-family);
+        font-size: 1.5em;
+        font-weight: 700;
+        height: 38px;
+        justify-content: center;
+        width: 38px;
+    }
+
+    .wordmark {
+        align-items: flex-start;
+        display: flex;
+        flex-direction: column;
+        line-height: 1;
+    }
+
+    .wordmark h1 {
+        color: var(--text);
+        font-family: "CMGSans", var(--font-family);
+        font-size: 1.55em;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+    }
+
+    .wordmark p {
+        color: var(--secondary);
+        font-size: 0.62em;
+        letter-spacing: 0.22em;
+        margin-top: 4px;
+        text-transform: uppercase;
     }
 
     h5 {

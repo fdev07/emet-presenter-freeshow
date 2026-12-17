@@ -7,6 +7,8 @@ export const drawerTabs = {
 
     scripture: { name: "tabs.scripture", icon: "scripture", title: "" },
     calendar: { name: "tabs.calendar", icon: "calendar", title: "" },
+    timers: { name: "tabs.timers", icon: "timer", title: "" },
+    hymnal: { name: "tabs.hymnal", icon: "music", title: "" },
 
     functions: { name: "tabs.functions", icon: "functions", title: "" }
 }

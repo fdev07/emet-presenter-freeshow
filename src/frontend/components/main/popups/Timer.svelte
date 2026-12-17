@@ -128,6 +128,11 @@
             // create timer
             id = uid()
             created = true
+            const timerOrders = Object.values($timers)
+                .filter((existingTimer) => existingTimer.type === timer.type)
+                .map((existingTimer) => existingTimer.order)
+                .filter((order): order is number => typeof order === "number")
+            if (timerOrders.length) timer.order = Math.max(...timerOrders) + 1
 
             // set tag
             if ($drawerTabsData.functions?.activeSubTab === "timer" && $drawerTabsData.functions?.activeSubmenu) {
@@ -151,6 +156,7 @@
         // if (!newTimer.name && timer.type) newTimer.name = timerNames[timer.type] || $dictionary.timer?.counter || "Timer"
 
         if (timer.id) newTimer.id = timer.id
+        if (timer.order !== undefined) newTimer.order = timer.order
         if (timer.tags) newTimer.tags = timer.tags
         if (timer.type === "event") newTimer.event = timer.event
         else if (timer.type === "clock") newTimer.time = timer.time || "12:00"
@@ -173,6 +179,7 @@
             newTimer.overflowColor = timer.overflowColor || "#FF4136"
             // newTimer.overflowFlash = timer.overflowFlash
         }
+        if (timer.visual) newTimer.visual = { ...timer.visual }
 
         return newTimer
     }

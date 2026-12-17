@@ -19,6 +19,32 @@ import type { SaveData, SaveListSyncedSettings } from "./../Save"
 
 export const MAIN = "MAIN"
 
+export type OnlineDownloadSelection = { type: "video"; formatId: string } | { type: "audio"; format: "mp3" | "m4a" | "opus"; quality?: number } | { type: "original" }
+
+export type OnlineDownloadOption = {
+    id: string
+    type: OnlineDownloadSelection["type"]
+    label: string
+    detail?: string
+    format?: "mp3" | "m4a" | "opus"
+    quality?: number
+    formatId?: string
+}
+
+export type OnlineDownloadAnalysis = {
+    url: string
+    kind: "video" | "audio" | "image" | "pdf" | "file"
+    title: string
+    detail?: string
+    thumbnail?: string
+    duration?: number
+    options: OnlineDownloadOption[]
+    ffmpegAvailable?: boolean
+    error?: string
+}
+
+export type OnlineDownloadResult = { path?: string; folder?: string; name?: string; error?: string; detail?: string }
+
 export enum Main {
     // DEV
     LOG = "LOG",
@@ -85,6 +111,7 @@ export enum Main {
     GET_SCREENS = "GET_SCREENS",
     GET_WINDOWS = "GET_WINDOWS",
     NATIVE_WINDOW_CAPTURE = "NATIVE_WINDOW_CAPTURE",
+    WEB_BROWSER = "WEB_BROWSER",
     GET_DISPLAYS = "GET_DISPLAYS",
     OUTPUT = "OUTPUT",
     DOES_MEDIA_EXIST = "DOES_MEDIA_EXIST",
@@ -95,6 +122,8 @@ export enum Main {
     MEDIA_CODEC = "MEDIA_CODEC",
     MEDIA_TRACKS = "MEDIA_TRACKS",
     DOWNLOAD_LESSONS_MEDIA = "DOWNLOAD_LESSONS_MEDIA",
+    ANALYZE_URL_MEDIA = "ANALYZE_URL_MEDIA",
+    DOWNLOAD_URL_MEDIA = "DOWNLOAD_URL_MEDIA",
     MEDIA_DOWNLOAD = "MEDIA_DOWNLOAD",
     MEDIA_IS_DOWNLOADED = "MEDIA_IS_DOWNLOADED",
     NOW_PLAYING = "NOW_PLAYING",
@@ -153,8 +182,10 @@ export enum Main {
     PROVIDER_STARTUP_LOAD = "PROVIDER_STARTUP_LOAD",
     // Content Library
     GET_CONTENT_PROVIDERS = "GET_CONTENT_PROVIDERS",
+    READ_CLIPBOARD_TEXT = "READ_CLIPBOARD_TEXT",
     GET_CONTENT_LIBRARY = "GET_CONTENT_LIBRARY",
     GET_PROVIDER_CONTENT = "GET_PROVIDER_CONTENT",
+    CANVA_SESSION_LOGIN = "CANVA_SESSION_LOGIN",
     CHECK_MEDIA_LICENSE = "CHECK_MEDIA_LICENSE",
     // Timecode
     TIMECODE_START = "TIMECODE_START",
@@ -198,14 +229,17 @@ export interface MainSendPayloads {
     [Main.MEDIA_CODEC]: { path: string }
     [Main.MEDIA_TRACKS]: { path: string }
     [Main.DOWNLOAD_LESSONS_MEDIA]: LessonsData[]
+    [Main.ANALYZE_URL_MEDIA]: { url: string }
+    [Main.DOWNLOAD_URL_MEDIA]: { url: string; selection?: OnlineDownloadSelection }
     [Main.MEDIA_DOWNLOAD]: { url: string; contentFile?: any }
     [Main.MEDIA_IS_DOWNLOADED]: { url: string; contentFile?: any }
     [Main.NOW_PLAYING]: { filePath: string; name: string; unknownLang: string[]; format: string; duration: number }
     // [Main.MEDIA_BASE64]: { id: string; path: string }[]
     [Main.READ_AUDIO_METADATA]: { filePath: string }
     [Main.CAPTURE_SLIDE]: { output: { [key: string]: Output }; resolution: Resolution }
-    [Main.NATIVE_WINDOW_CAPTURE]: { windowId: string }
-    [Main.LIBREOFFICE_CONVERT]: { type: string }
+    [Main.NATIVE_WINDOW_CAPTURE]: { windowId?: string; webContentsId?: number; previewWidth?: number }
+    [Main.WEB_BROWSER]: { action: string; id?: string; url?: string; width?: number; height?: number; zoom?: number; muted?: boolean; events?: any[]; event?: any }
+    [Main.LIBREOFFICE_CONVERT]: { type: string; importMode?: "images" | "pdf" }
     [Main.START_SLIDESHOW]: { path: string; program: string }
     [Main.PRESENTATION_CONTROL]: { action: string }
     [Main.START]: { ports: { [key: string]: number }; max: number; disabled: { [key: string]: boolean }; data: { [key: string]: ServerData } }
@@ -307,6 +341,7 @@ export interface MainReturnPayloads {
     [Main.GET_SCREENS]: Promise<{ name: string; id: string }[]>
     [Main.GET_WINDOWS]: Promise<{ name: string; id: string }[]>
     [Main.NATIVE_WINDOW_CAPTURE]: Promise<Uint8Array | null>
+    [Main.WEB_BROWSER]: any
     [Main.DOES_MEDIA_EXIST]: Promise<{ path: string; exists: boolean; creationTime?: number }>
     [Main.GET_THUMBNAIL]: Promise<{ output: string; input: string; size: number }>
     // [Main.PDF_TO_IMAGE]: Promise<string[]>
@@ -314,6 +349,8 @@ export interface MainReturnPayloads {
     [Main.MEDIA_CODEC]: Promise<{ path: string; codecs: string[]; mimeType: string; mimeCodec: string }>
     [Main.MEDIA_TRACKS]: Promise<{ path: string; tracks: Subtitle[] }>
     [Main.MEDIA_IS_DOWNLOADED]: Promise<{ path: string; buffer: Buffer | null; protectedUrl?: string | null; isDownloading?: boolean } | null>
+    [Main.ANALYZE_URL_MEDIA]: Promise<OnlineDownloadAnalysis>
+    [Main.DOWNLOAD_URL_MEDIA]: Promise<OnlineDownloadResult>
     // [Main.MEDIA_BASE64]: { id: string; content: string }[]
     [Main.READ_AUDIO_METADATA]: Promise<any>
     [Main.CAPTURE_SLIDE]: Promise<{ base64: string } | null>
@@ -343,8 +380,10 @@ export interface MainReturnPayloads {
     [Main.PROVIDER_DISCONNECT]: { success: boolean }
     // Content Library
     [Main.GET_CONTENT_PROVIDERS]: { providerId: ContentProviderId; displayName: string; hasContentLibrary: boolean }[]
+    [Main.READ_CLIPBOARD_TEXT]: string
     [Main.GET_CONTENT_LIBRARY]: Promise<ContentLibraryCategory[]>
     [Main.GET_PROVIDER_CONTENT]: Promise<ContentFile[]>
+    [Main.CANVA_SESSION_LOGIN]: Promise<{ loggedIn: boolean }>
     [Main.CHECK_MEDIA_LICENSE]: Promise<MediaLicense | null>
     // Timecode
     [Main.TIMECODE_VALUE]: number | void

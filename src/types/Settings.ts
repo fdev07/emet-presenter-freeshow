@@ -4,6 +4,7 @@ import type { Transition } from "./Show"
 export interface Themes {
     name: string
     default?: boolean
+    appearance?: "emet"
     font: { family: string; size: string }
     colors: { [key: string]: string | null }
     border?: { radius?: string }
@@ -33,6 +34,7 @@ export interface Styles {
     templateScripture_2?: string
     templateScripture_3?: string
     templateScripture_4?: string
+    templateHymnal?: string // hymnal module override for this output style
     metadata?: Metadata
 }
 

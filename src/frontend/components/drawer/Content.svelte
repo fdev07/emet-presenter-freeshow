@@ -13,6 +13,7 @@
     import Templates from "./pages/Templates.svelte"
     import Variables from "./pages/Variables.svelte"
     import Timers from "./timers/Timers.svelte"
+    import Hymnal from "./hymnal/Hymnal.svelte"
 
     export let id: string
     export let searchValue: string
@@ -63,11 +64,13 @@
         <Scripture {active} bind:searchValue />
     {:else if id === "calendar"}
         <Calendar {active} {searchValue} />
+    {:else if id === "timers"}
+        <Timers {searchValue} />
+    {:else if id === "hymnal"}
+        <Hymnal {searchValue} />
     {:else if id === "functions"}
         {#if active === "actions"}
             <Actions {searchValue} />
-        {:else if active === "timer"}
-            <Timers {searchValue} />
         {:else if active === "variables"}
             <Variables {searchValue} />
         {:else if active === "obs"}

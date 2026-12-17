@@ -8,7 +8,7 @@ import type { Item, Layout, LayoutRef, Media, OutSlide, Show, Slide, SlideData, 
 import { AudioAnalyser } from "../../audio/audioAnalyser"
 import { fadeinAllPlayingAudio, fadeoutAllPlayingAudio } from "../../audio/audioFading"
 import { sendMain } from "../../IPC/main"
-import { actions, activeProject, activeRename, activeShow, activeTimers, allOutputs, categories, connections, currentOutputSettings, customMessageCredits, disabledServers, effects, linkedOutputs, lockedOverlays, media, outputDisplay, outputs, outputSlideCache, outputState, overlays, overlayTimers, playingVideos, projects, scriptures, scriptureSettings, serverData, showsCache, special, stageShows, styles, templates, theme, themes, transitionData, usageLog } from "../../stores"
+import { actions, activeProject, activeRename, activeShow, activeTimers, allOutputs, categories, connections, currentOutputSettings, customMessageCredits, disabledServers, effects, linkedOutputs, lockedOverlays, media, outputDisplay, outputs, outputSlideCache, outputState, overlays, overlayTimers, playingVideos, projects, scriptures, scriptureSettings, serverData, showsCache, special, stageShows, styles, templates, theme, themes, timers, transitionData, usageLog } from "../../stores"
 import { trackScriptureUsage } from "../../utils/analytics"
 import { isMainWindow, isOutputWindow, newToast } from "../../utils/common"
 import { translateText } from "../../utils/language"
@@ -28,7 +28,39 @@ import { getLayoutRef } from "./show"
 import { getFewestOutputLines, getItemWithMostLines, replaceDynamicValues } from "./showActions"
 import { _show } from "./shows"
 import { getStyles } from "./style"
+import { startTimerById } from "./timerTick"
+import { getCurrentTimerValue, resetTimer } from "../drawer/timers/timers"
+import { DEFAULT_TIMER_CSS, DEFAULT_TIMER_HTML, DEFAULT_TIMER_JS, TIMER_PRESENTATION_ITEM_STYLE } from "../drawer/timers/timerTemplate"
 import { getFirstOutputIdWithAudableBackground } from "./video"
+import { buildNativeTemplateCodeItem } from "../edit/scripts/nativeTemplateCode"
+
+// Inline to avoid circular dep with itemHelpers.ts (which imports from output.ts)
+const QUICK_TIMER_PREFIX = "quick_timer_"
+
+function getQuickTimerIds(type: string, outputValue: any): string[] {
+    const outputIds = type === "overlays" ? (Array.isArray(outputValue) ? outputValue : []) : type === "slide" && outputValue?.id ? [outputValue.id] : []
+    return outputIds.filter((id) => typeof id === "string" && id.startsWith(QUICK_TIMER_PREFIX)).map((id) => id.slice(QUICK_TIMER_PREFIX.length))
+}
+
+function isQuickTimerOnAnyOutput(timerId: string) {
+    const quickTimerId = QUICK_TIMER_PREFIX + timerId
+    return Object.values(get(outputs)).some((output) => output.out?.slide?.id === quickTimerId || output.out?.overlays?.includes(quickTimerId))
+}
+
+let quickTimerOverlayCleanup: NodeJS.Timeout | null = null
+function scheduleQuickTimerOverlayCleanup() {
+    if (quickTimerOverlayCleanup) clearTimeout(quickTimerOverlayCleanup)
+    quickTimerOverlayCleanup = setTimeout(() => {
+        const activeOverlayIds = new Set(Object.values(get(outputs)).flatMap((output) => output.out?.overlays || []))
+        overlays.update((allOverlays) => {
+            Object.keys(allOverlays).forEach((overlayId) => {
+                if (overlayId.startsWith(QUICK_TIMER_PREFIX) && !activeOverlayIds.has(overlayId)) delete allOverlays[overlayId]
+            })
+            return allOverlays
+        })
+        quickTimerOverlayCleanup = null
+    }, 1000)
+}
 
 export function toggleOutputs(outputIds: string[] | null = null, options: { force?: boolean; autoStartup?: boolean; state?: boolean } = {}) {
     if (outputIds === null) outputIds = getActiveOutputs(get(outputs), false)
@@ -45,7 +77,13 @@ export function toggleOutputs(outputIds: string[] | null = null, options: { forc
 
     const autoPosition = sortedOutputList.length === 1 && !sortedOutputList[0].forcedResolution?.width
 
-    send(OUTPUT, ["TOGGLE_OUTPUTS"], { outputs: sortedOutputList, state, force: options.force, autoStartup: options.autoStartup, autoPosition })
+    send(OUTPUT, ["TOGGLE_OUTPUTS"], {
+        outputs: sortedOutputList,
+        state,
+        force: options.force,
+        autoStartup: options.autoStartup,
+        autoPosition
+    })
 }
 
 export function toggleOutput(id: string) {
@@ -68,11 +106,14 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
 
     const bindings = data?.bindings || (data?.layout ? ref[data.index]?.data?.bindings || [] : [])
     const allOutputIds = bindings.length ? bindings : getActiveOutputs(get(outputs), true, false, true)
-    
-    // Filter out linked children if this is a broadcast update (no specific outputId provided)
-    const currentLinked = get(linkedOutputs) || {}
-    const outs = (outputId ? [outputId] : (allOutputIds || [])).filter(id => outputId || currentLinked[id] === undefined)
 
+    // Filter out linked children if this is a broadcast update (no specific outputId provided)
+    // And NEVER allow sending directly to an output that is acting as a child / stage display
+    const currentLinked = get(linkedOutputs) || {}
+    const outs = (outputId ? [outputId] : allOutputIds || []).filter((id) => {
+        if (get(outputs)[id]?.stageOutput) return false
+        return outputId || currentLinked[id] === undefined
+    })
     // track usage (& set attributionString)
     if (type === "slide" && data?.id) {
         const showReference = _show(data.id).get("reference")
@@ -104,7 +145,13 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
             const layoutSlideIndex = ref[data.index]?.type === "parent" ? (ref[data.index]?.index ?? -1) : -1
             if (slide.globalGroup === "break" && !slide.items?.length && layoutSlideIndex > -1) {
                 const previousDuration = _pausedBreakRecording?.slideIndex === layoutSlideIndex ? _pausedBreakRecording.accumulatedDuration : 0
-                _breakRecording = { startTime: Date.now(), showId: data.id, layoutId: data.layout, slideIndex: layoutSlideIndex, previousDuration }
+                _breakRecording = {
+                    startTime: Date.now(),
+                    showId: data.id,
+                    layoutId: data.layout,
+                    slideIndex: layoutSlideIndex,
+                    previousDuration
+                }
             } else if (_pausedBreakRecording && layoutSlideIndex > _pausedBreakRecording.slideIndex + 1) {
                 _pausedBreakRecording = null
             }
@@ -120,6 +167,7 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
     const inputData = clone(data)
     const backgroundId = getFirstOutputIdWithAudableBackground(allOutputIds)
 
+    const timerIdsToReset = new Set<string>()
     outputs.update((a) => {
         if (type === "slide" && data?.id) {
             // reset slide cache (after update)
@@ -167,7 +215,39 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
                 const slideContent = getOutputContent(id)
                 if (data && (slideContent.type === "pdf" || slideContent.type === "ppt")) clearSlide()
 
-                data = changeOutputBackground(data, { output, id, mute: allOutputIds.length > 1 && id !== backgroundId, videoOutputId: backgroundId })
+                // Check if previous background had a linked timer and we are changing/clearing it
+                const previousBackgroundPath = output.out?.background?.path
+                if (previousBackgroundPath && (!data || data.path !== previousBackgroundPath)) {
+                    const previousLinkedTimerId = get(media)[previousBackgroundPath]?.linkedTimerId
+                    if (previousLinkedTimerId) {
+                        resetTimer(previousLinkedTimerId)
+                        const timerOverlayId = "quick_timer_" + previousLinkedTimerId
+
+                        Object.values(a).forEach((outp: any) => {
+                            if (outp.out?.overlays?.includes(timerOverlayId)) {
+                                outp.out.overlays.splice(outp.out.overlays.indexOf(timerOverlayId), 1)
+                            }
+                            if (outp.out?.slide?.id === timerOverlayId) {
+                                outp.out.slide = null
+                            }
+                        })
+                    }
+                }
+
+                data = changeOutputBackground(data, {
+                    output,
+                    id,
+                    mute: allOutputIds.length > 1 && id !== backgroundId,
+                    videoOutputId: backgroundId
+                })
+
+                if (data && data.path) {
+                    const linkedTimerId = get(media)[data.path]?.linkedTimerId
+                    if (linkedTimerId) {
+                        startTimerById(linkedTimerId)
+                        setTimeout(() => sendTimerToOutputById(linkedTimerId), 100)
+                    }
+                }
             }
 
             let outData = a[id].out?.[type] || null
@@ -192,9 +272,11 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
                 }
             }
 
+            const previousTimerIds = getQuickTimerIds(type, a[id].out?.[type])
+            const nextTimerIds = getQuickTimerIds(type, outData)
+            previousTimerIds.filter((timerId) => !nextTimerIds.includes(timerId)).forEach((timerId) => timerIdsToReset.add(timerId))
+
             a[id].out![type] = clone(outData)
-
-
 
             // save locked overlays
             if (type === "overlays") lockedOverlays.set(outData)
@@ -202,6 +284,15 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
 
         return a
     })
+
+    // A quick timer can move between the slide and overlay layers in the same
+    // event loop. Defer the reset until both writes have finished.
+    queueMicrotask(() => {
+        timerIdsToReset.forEach((timerId) => {
+            if (!isQuickTimerOnAnyOutput(timerId)) resetTimer(timerId)
+        })
+    })
+    if (type === "overlays") scheduleQuickTimerOverlayCleanup()
 }
 
 export function startFolderTimer(folderPath: string, file: { type: string; path: string }) {
@@ -252,8 +343,17 @@ function appendShowUsage(showId: string) {
 }
 
 // break slide time recording
-let _breakRecording: { startTime: number; showId: string; layoutId: string; slideIndex: number; previousDuration: number } | null = null
-let _pausedBreakRecording: { slideIndex: number; accumulatedDuration: number } | null = null
+let _breakRecording: {
+    startTime: number
+    showId: string
+    layoutId: string
+    slideIndex: number
+    previousDuration: number
+} | null = null
+let _pausedBreakRecording: {
+    slideIndex: number
+    accumulatedDuration: number
+} | null = null
 function _stopBreakRecording() {
     if (!_breakRecording) return
 
@@ -333,11 +433,20 @@ function videoStarting() {
 }
 
 export function startCamera(cam: API_camera) {
-    setOutput("background", { name: cam.name || "", id: cam.id, cameraGroup: cam.groupId, type: "camera" })
+    setOutput("background", {
+        name: cam.name || "",
+        id: cam.id,
+        cameraGroup: cam.groupId,
+        type: "camera"
+    })
 }
 
 export function startScreen(screen: API_screen) {
-    setOutput("background", { name: screen.name || "", id: screen.id, type: "screen" })
+    setOutput("background", {
+        name: screen.name || "",
+        id: screen.id,
+        type: "screen"
+    })
 }
 
 /// OVERLAY TIMERS
@@ -771,7 +880,11 @@ export function updateOutputWebrtcData(outputId: string, key: string, value: any
         return a
     })
 
-    send(OUTPUT, ["SET_VALUE"], { id: outputId, key: "webrtcData", value: newData })
+    send(OUTPUT, ["SET_VALUE"], {
+        id: outputId,
+        key: "webrtcData",
+        value: newData
+    })
     return newData
 }
 
@@ -815,7 +928,12 @@ export function addOutput(onlyFirst = false, styleId = "") {
 
 // WIP history
 export function enableStageOutput(options: any = {}) {
-    const bounds = getFirstActiveOutput()?.bounds || { x: 0, y: 0, width: 100, height: 100 }
+    const bounds = getFirstActiveOutput()?.bounds || {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100
+    }
     const id = uid()
 
     outputs.update((a) => {
@@ -1024,8 +1142,20 @@ function getTextFormatSets(item: Item): TextFormatSets {
 
                 return acc
             },
-            { colors: new Set<string>(), bold: new Set<boolean>(), italic: new Set<boolean>(), underline: new Set<boolean>(), lineThrough: new Set<boolean>() }
-        ) || { colors: new Set<string>(), bold: new Set<boolean>(), italic: new Set<boolean>(), underline: new Set<boolean>(), lineThrough: new Set<boolean>() }
+            {
+                colors: new Set<string>(),
+                bold: new Set<boolean>(),
+                italic: new Set<boolean>(),
+                underline: new Set<boolean>(),
+                lineThrough: new Set<boolean>()
+            }
+        ) || {
+            colors: new Set<string>(),
+            bold: new Set<boolean>(),
+            italic: new Set<boolean>(),
+            underline: new Set<boolean>(),
+            lineThrough: new Set<boolean>()
+        }
     )
 }
 
@@ -1065,9 +1195,17 @@ export function mergeWithTemplate(slideItems: Item[], templateItems: Item[], add
         slideItems = slideItems.filter((a) => (a?.type || "text") !== "text" || getItemText(a).length)
     }
 
+    const hasCustomTemplateItem = slideItems.some((a) => a?.customTemplate)
+
     let newSlideItems: Item[] = []
     slideItems.forEach((item: Item) => {
         if (!item) return
+
+        // custom HTML template items replace the whole slide and bypass template merging
+        if (item.customTemplate) {
+            newSlideItems.push(item)
+            return
+        }
 
         const type = item.type || "text"
         if (type === "text" && hasScriptureDynamicValue) return
@@ -1173,6 +1311,10 @@ export function mergeWithTemplate(slideItems: Item[], templateItems: Item[], add
         }
     })
 
+    // a custom HTML template item covers the full canvas: skip every classic template addition,
+    // except output windows (picture-in-picture), which always sit on top
+    if (hasCustomTemplateItem) return [...newSlideItems, ...templateItems.filter((a) => a?.type === "output_window").map((a) => ({ ...a, fromTemplate: true }))]
+
     if (addOverflowTemplateItems || hasScriptureDynamicValue) {
         const remainingTextTemplateItems = sorted.text?.slice(slideTextboxes) || []
 
@@ -1224,9 +1366,16 @@ export function mergeWithTemplate(slideItems: Item[], templateItems: Item[], add
     const remainingCount = Object.values(sortedTemplateItems).reduce((value, items) => (value += items.length), 0)
     let remainingTemplateItems = remainingCount ? templateItems.slice(remainingCount * -1) : []
     // add template marker
-    remainingTemplateItems = remainingTemplateItems.map((a) => ({ ...a, fromTemplate: true }))
+    remainingTemplateItems = remainingTemplateItems.map((a) => ({
+        ...a,
+        fromTemplate: true
+    }))
+    // output windows (picture-in-picture) must stay on top of full-canvas content like timer designs
+    const overlayTemplateItems = remainingTemplateItems.filter((a) => a.type === "output_window")
+    remainingTemplateItems = remainingTemplateItems.filter((a) => a.type !== "output_window")
+
     // add behind existing items (any textboxes previously on top not in use will not be replaced by any underneath)
-    newSlideItems = [...remainingTemplateItems, ...newSlideItems, ...(sortedTemplateItems.text || [])]
+    newSlideItems = [...remainingTemplateItems, ...newSlideItems, ...(sortedTemplateItems.text || []), ...overlayTemplateItems]
 
     newSlideItems = replaceScriptureValues(newSlideItems, originalTemplateItems, customDynamicValues)
 
@@ -1281,7 +1430,12 @@ function replaceScriptureValues(items: Item[], templateItems: Item[], customDyna
                 // verse content [number, text]
                 items.forEach((item) => {
                     item.lines?.forEach((line) => {
-                        const newTexts: { value: string; style: string; sourceDynamicKey?: string; customType?: string }[] = []
+                        const newTexts: {
+                            value: string
+                            style: string
+                            sourceDynamicKey?: string
+                            customType?: string
+                        }[] = []
                         let insertAtPos = -1
 
                         // remove empty values (if {scripture_text})
@@ -1301,13 +1455,21 @@ function replaceScriptureValues(items: Item[], templateItems: Item[], customDyna
                                     if (number && number !== "0") {
                                         const size = verseNumberSize * (i === 0 ? 1.2 : 1)
                                         const numberStyle = `;${verseNumberStyles[bibleIndex] || verseNumberStyles[0] || verseNumberStyle}font-size: ${size}px;margin-right: 0.3em;`
-                                        newTexts.push({ value: number, style: style + numberStyle, customType: "disableTemplate" })
+                                        newTexts.push({
+                                            value: number,
+                                            style: style + numberStyle,
+                                            customType: "disableTemplate"
+                                        })
                                     }
 
                                     // Add trailing space if there is a next item on the slide
                                     const nextItem = (value as [string, string][])[index + 1]
                                     const needsSpace = !!nextItem
-                                    newTexts.push({ value: needsSpace ? verseText + " " : verseText, sourceDynamicKey: key + ":" + index, style: style + ";" + baseStyle })
+                                    newTexts.push({
+                                        value: needsSpace ? verseText + " " : verseText,
+                                        sourceDynamicKey: key + ":" + index,
+                                        style: style + ";" + baseStyle
+                                    })
                                 })
                             }
                         })
@@ -1371,7 +1533,11 @@ export function updateLayoutsFromTemplate(layouts: { [key: string]: Layout }, me
         // find existing
         const existingId = Object.keys(media).find((id) => (media[id].path || media[id].id) === settings.backgroundPath)
         bgId = existingId || uid()
-        if (!existingId) media[bgId] = { path: settings.backgroundPath, name: removeExtension(getFileName(settings.backgroundPath)) }
+        if (!existingId)
+            media[bgId] = {
+                path: settings.backgroundPath,
+                name: removeExtension(getFileName(settings.backgroundPath))
+            }
     } else if ((templateMode !== "global" || slideIndex === 0) && oldSettings.backgroundPath && oldSettings.backgroundPath === media[slide.background || ""]?.path) {
         // remove background if previous template has current background
         if (slide.background) slide.background = ""
@@ -1419,7 +1585,10 @@ function removeTextValue(items: Item[]) {
 
         item.lines = item.lines.map((line) => {
             if (hasDynamicValue) return { align: line.align, text: line.text }
-            return { align: line.align, text: [{ style: line.text?.[0]?.style, value: "" }] }
+            return {
+                align: line.align,
+                text: [{ style: line.text?.[0]?.style, value: "" }]
+            }
         })
     })
 
@@ -1514,12 +1683,17 @@ export function getStyleTemplate(outSlide: OutSlide | null, currentStyle: Styles
     const reference = _show(outSlide?.id).get("reference")
     // also check per-slide customDynamicValues so slides in non-scripture shows are detected correctly
     const hasScriptureDynamicValues = !!slideDynamicValues && Object.keys(slideDynamicValues).some((k) => k.startsWith("scripture"))
-    const isScripture = outSlide?.id === "temp" || reference?.type === "scripture" || hasScriptureDynamicValues
+    const isHymnal = outSlide?.templateContext === "hymnal"
+    const isScripture = !isHymnal && (outSlide?.id === "temp" || reference?.type === "scripture" || hasScriptureDynamicValues)
 
     const translations: number = outSlide?.id === "temp" ? outSlide.translations || 1 : reference?.data?.translations || reference?.data?.version?.split("+")?.length || 1
     const translationKey = translations > 1 ? `_${translations}` : ""
 
-    let templateId = isScripture ? currentStyle[`templateScripture${translationKey}`] || currentStyle.templateScripture : currentStyle.template
+    const scriptureTemplateId = get(scriptureSettings).template || "scripture"
+    const hymnalTemplateId = get(scriptureSettings).hymnalTemplate || "scripture"
+    // Scripture keeps its existing per-output style override. Hymnal has an
+    // independent module selection carried by the temporary slide.
+    let templateId = isHymnal ? currentStyle.templateHymnal || outSlide?.templateId || hymnalTemplateId : isScripture ? currentStyle[`templateScripture${translationKey}`] || currentStyle.templateScripture || outSlide?.templateId || scriptureTemplateId : outSlide?.templateId || currentStyle.template
     let template = get(templates)[templateId || ""] || {}
 
     // use custom first slide template on first slide
@@ -1544,26 +1718,54 @@ export function setTemplateStyle(outSlide: OutSlide | null, currentStyle: Styles
     const customDynamicValues = isDrawerScripture ? outSlide.customDynamicValues : slideDynamicValues
 
     const template = getStyleTemplate(outSlide, currentStyle, customDynamicValues)
+
+    // e.g. a lower thirds output: skip the hymn cover (title) slides entirely
+    if (template?.settings?.hideHymnTitle && outSlide?.templateContext === "hymnal" && customDynamicValues?.hymnal_type === "title") return []
+
     const templateItems = template.items || []
     const mode = template?.settings?.mode
 
-    // console.log("[DEBUG - setTemplateStyle]", {
-    //     outSlideId: outSlide?.id,
-    //     templateId: currentStyle?.template,
-    //     templateMode: mode,
-    //     templateItemsCount: templateItems.length,
-    //     slideItemsCount: slideItems?.length,
-    //     templateAuto: templateItems?.find((i) => i.auto),
-    //     outputId
-    // })
+    // A template that only contains HTML/CSS/JS owns the entire canvas. Keep
+    // the source items available for dynamic-value fallbacks, but do not draw
+    // them underneath the code layer. Templates with visual items remain
+    // hybrid and continue through the normal merge path.
+    const hasNativeTemplateCode = !!template?.code && [template.code.html, template.code.css, template.code.js].some((value) => value?.trim())
+    const isCodeOnlyTemplate = hasNativeTemplateCode && templateItems.length === 0
+    const sourceItems = slideItems || []
 
-    const newItems = mergeWithTemplate(slideItems || [], templateItems, true, true, false, mode, customDynamicValues) || []
-    newItems.push(...getSlideItemsFromTemplate(template.settings || {}))
+    const newItems = isCodeOnlyTemplate ? [] : mergeWithTemplate(sourceItems, templateItems, true, true, false, mode, customDynamicValues) || []
+    if (!newItems.some((a) => a?.customTemplate)) newItems.push(...getSlideItemsFromTemplate(template.settings || {}))
 
-    // console.log("[DEBUG - setTemplateStyle] After merge", {
-    //     newItemsCount: newItems.length,
-    //     newItemsAuto: newItems?.find((i) => i.auto)
-    // })
+    const show = outSlide?.id && outSlide.id !== "temp" ? get(showsCache)[outSlide.id] : null
+    const contextHint = outSlide?.type === "quick_timer" ? "timer" : outSlide?.templateContext || (isDrawerScripture ? "scripture" : "show")
+
+    // code source priority: slide's own code > style template code > show's assigned template code
+    let codeSource = template
+    if (show && !(codeSource?.code && [codeSource.code.html, codeSource.code.css, codeSource.code.js].some((value) => value?.trim()))) {
+        const showTemplate = get(templates)[show.settings?.template || ""]
+        if (showTemplate?.code && [showTemplate.code.html, showTemplate.code.css, showTemplate.code.js].some((value) => value?.trim())) {
+            codeSource = { ...template, code: showTemplate.code, settings: { ...(showTemplate.settings || {}), ...(template.settings || {}) } } as Template
+        }
+    }
+    if (show && outSlide?.index !== undefined) {
+        const layoutRef = _show(outSlide.id).layouts([outSlide.layout]).ref()[0]
+        const codeSlideId = layoutRef?.[outSlide.index]?.id
+        const slideCode = codeSlideId ? show.slides?.[codeSlideId]?.code : null
+        if (slideCode && [slideCode.html, slideCode.css, slideCode.js].some((value) => value?.trim())) {
+            codeSource = { ...codeSource, code: slideCode } as Template
+        }
+    }
+
+    const codeItem =
+        contextHint === "timer"
+            ? null
+            : buildNativeTemplateCodeItem(codeSource, customDynamicValues || {}, isCodeOnlyTemplate ? sourceItems : newItems, contextHint, {
+                  title: show?.name || "",
+                  name: show?.name || "",
+                  slide: outSlide?.index !== undefined ? Number(outSlide.index) + 1 : "",
+                  slides: show?.slides ? Object.keys(show.slides).length : ""
+              })
+    if (codeItem) newItems.unshift(codeItem)
 
     return newItems.filter(checkSpecificOutput)
 
@@ -1699,7 +1901,11 @@ export function getMetadata(show: Show | undefined, currentStyle: Styles, outSli
         const value = joinMetadata(show.meta, "; ") || get(customMessageCredits)
         const textboxItem = items.findIndex((a) => a.lines)
         if (textboxItem === -1) {
-            items.push({ style: defaultMetadataItemStyle, type: "text", lines: [{ align: "", text: [{ value, style: defaultMetadataTextStyle }] }] })
+            items.push({
+                style: defaultMetadataItemStyle,
+                type: "text",
+                lines: [{ align: "", text: [{ value, style: defaultMetadataTextStyle }] }]
+            })
             return items
         } else {
             if (!items[textboxItem].lines?.[0].text?.[0]) items[textboxItem].lines = [{ align: "", text: [{ value, style: defaultMetadataTextStyle }] }]
@@ -1738,4 +1944,79 @@ export function getBlending() {
     const center = 50 + Number(blending.offset || 0)
     if (blending.centered) return `-webkit-mask-image: linear-gradient(${blending.rotate ?? 90}deg, rgb(0, 0, 0) ${center - blending.left}%, rgba(0, 0, 0, ${opacity}) ${center}%, rgb(0, 0, 0) ${center + Number(blending.right)}%);`
     return `-webkit-mask-image: linear-gradient(${blending.rotate ?? 90}deg, rgba(0, 0, 0, ${opacity}) 0%, rgb(0, 0, 0) ${blending.left}%, rgb(0, 0, 0) ${100 - blending.right}%, rgba(0, 0, 0, ${opacity}) 100%);`
+}
+
+/**
+ * Send a timer as an overlay or slide to the output configured in localStorage.
+ * Exported so it can be called from Timers.svelte and output.ts without circular deps.
+ */
+export function sendTimerToOutputById(timerId: string, options: { outputId?: string } = {}) {
+    const timerOutputId = options.outputId ?? localStorage.getItem("timerOutputId") ?? ""
+    const timerDisplayMode = localStorage.getItem("timerDisplayMode") || "overlay"
+
+    const isActive = timerOutputId === "active"
+    if (!isActive && (!timerOutputId || timerOutputId === "none" || !get(outputs)[timerOutputId] || get(outputs)[timerOutputId].stageOutput)) return
+
+    const timer = get(timers)[timerId]
+    if (!timer) return
+
+    const targetOutputIds = isActive ? getActiveOutputs(get(outputs), true, false, true) : [timerOutputId]
+
+    const id = "quick_timer_" + timerId
+    const presentationDuration = Math.max(1, Math.abs(getCurrentTimerValue(timer, { id: timerId }, new Date())))
+    const nativeTemplates = get(templates)
+    const configuredNativeTemplateId = get(scriptureSettings).timerTemplate || get(special).activeTimerNativeTemplateId || ""
+    const nativeTemplateId = nativeTemplates[configuredNativeTemplateId] ? configuredNativeTemplateId : Object.keys(nativeTemplates)[0] || ""
+    const nativeTemplate = nativeTemplates[nativeTemplateId]
+    const hasTemplateCode = !!nativeTemplate?.code && [nativeTemplate.code.html, nativeTemplate.code.css, nativeTemplate.code.js].some((value) => value?.trim())
+    const activeTimerTemplate = {
+        html: nativeTemplate?.code?.html || DEFAULT_TIMER_HTML,
+        css: nativeTemplate?.code?.css || DEFAULT_TIMER_CSS,
+        js: nativeTemplate?.code?.js || DEFAULT_TIMER_JS,
+        backgroundImage: nativeTemplate?.settings?.backgroundPath || ""
+    }
+    const item: Item = {
+        type: "timer",
+        style: TIMER_PRESENTATION_ITEM_STYLE,
+        timer: {
+            ...timer,
+            id: timerId,
+            visual: activeTimerTemplate,
+            presentationMode: hasTemplateCode,
+            presentationDuration
+        }
+    }
+
+    const timerItems = nativeTemplate ? mergeWithTemplate([item], nativeTemplate.items || [], true, true, false, nativeTemplate.settings?.mode || "") : [item]
+
+    if (timerDisplayMode === "overlay") {
+        overlays.update((a) => {
+            a[id] = {
+                ...(a[id] || {}),
+                id,
+                name: "Timer " + (timer.name || ""),
+                quickTimer: true,
+                items: timerItems
+            } as any
+            return a
+        })
+
+        targetOutputIds.forEach((outputId) => {
+            const currentOutput = get(outputs)[outputId]?.out
+            if (currentOutput?.slide?.id?.startsWith(QUICK_TIMER_PREFIX)) setOutput("slide", null, false, outputId)
+
+            const currentOverlays = currentOutput?.overlays || []
+            const overlaysWithoutQuickTimers = currentOverlays.filter((overlayId) => !overlayId.startsWith(QUICK_TIMER_PREFIX))
+            setOutput("overlays", [...overlaysWithoutQuickTimers, id], false, outputId)
+        })
+        return
+    }
+
+    targetOutputIds.forEach((outputId) => {
+        const currentOverlays = get(outputs)[outputId]?.out?.overlays || []
+        const overlaysWithoutQuickTimers = currentOverlays.filter((overlayId) => !overlayId.startsWith(QUICK_TIMER_PREFIX))
+        if (overlaysWithoutQuickTimers.length !== currentOverlays.length) setOutput("overlays", overlaysWithoutQuickTimers, false, outputId)
+
+        setOutput("slide", { id, type: "quick_timer", index: 0, tempItems: [item], templateId: nativeTemplateId }, false, outputId)
+    })
 }

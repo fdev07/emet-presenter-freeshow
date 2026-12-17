@@ -1,12 +1,12 @@
 {
     "$schema": "https://json.schemastore.org/web-manifest-combined.json",
-    "name": "StageShow",
-    "short_name": "StageShow",
+    "name": "Emet Presenter Stage",
+    "short_name": "Emet Stage",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#242832",
     "theme_color": "#242832",
-    "description": "A stage display for FreeShow.",
+    "description": "Stage display for Emet Presenter.",
     "icons": [
         {
             "src": "icon.png",

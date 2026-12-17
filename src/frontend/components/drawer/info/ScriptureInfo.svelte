@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { OutData } from "../../../../types/Output"
     import type { BibleContent } from "../../../../types/Scripture"
     import type { Item } from "../../../../types/Show"
     import { activeEdit, activePage, activeScripture, activeStyle, drawerTabsData, outputs, scriptureSettings, settingsTab, styles, templates } from "../../../stores"
@@ -19,9 +20,7 @@
     import MaterialNumberInput from "../../inputs/MaterialNumberInput.svelte"
     import MaterialPopupButton from "../../inputs/MaterialPopupButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
-    import Media from "../../output/layers/Media.svelte"
-    import Textbox from "../../slide/Textbox.svelte"
-    import Zoomed from "../../slide/Zoomed.svelte"
+    import PreviewOutput from "../../output/preview/PreviewOutput.svelte"
     import { createScriptureShow, getActiveScripturesContent, getMergedAttribution, getScriptureSlidesNew, textKeys, useOldScriptureSystem } from "../bible/scripture"
 
     let biblesContent: BibleContent[] = []
@@ -41,6 +40,7 @@
     }
 
     let slides: Item[][] = [[]]
+    let previewDynamicValues: { [key: string]: any } = {}
 
     // background
     $: templateId = styleScriptureTemplate || $scriptureSettings.template || "scripture" // $styles[styleId]?.templateScripture || ""
@@ -66,7 +66,9 @@
         else slides = [[]]
     }
     async function getSlides(data: any) {
-        slides = (await getScriptureSlidesNew(data, true)).slides
+        const result = await getScriptureSlidesNew(data, true)
+        slides = result.slides
+        previewDynamicValues = result.slideDynamicValues?.[0] || {}
     }
 
     $: showVersion = biblesContent.find((a) => a?.attributionRequired) || $scriptureSettings.showVersion
@@ -147,10 +149,23 @@
     }
 
     $: styleId = getFirstActiveOutput($outputs)?.style || ""
-    $: outputStyle = $styles[styleId]
-    $: background = $templates[templateId]?.settings?.backgroundColor || outputStyle?.background || "#000000"
+    $: previewOutputId = getFirstActiveOutput($outputs)?.id || ""
 
     $: attributionString = getMergedAttribution(biblesContent)
+    $: scripturePreviewOverride = currentOutputSlides.length
+        ? ({
+              slide: {
+                  id: "temp",
+                  index: 0,
+                  tempItems: currentOutputSlides,
+                  attributionString,
+                  translations: biblesContent.length || 1,
+                  settings: { backgroundColor: template.settings?.backgroundColor },
+                  customDynamicValues: previewDynamicValues,
+                  templateId
+              }
+          } as OutData)
+        : null
 
     let longVersesMenuOpened = false
     let referenceMenuOpened = false
@@ -188,24 +203,11 @@
 
 <!-- scripture is for focusedArea -->
 <div class="scroll split scripture" style="padding-bottom: 46px;">
-    <Zoomed style="width: 100%;" {background}>
-        {#if selectedVerses.length}
-            {#if templateBackground}
-                <!-- WIP mediaStyle -->
-                <Media path={templateBackground} videoData={{ paused: false, muted: true, loop: true }} mirror />
-            {/if}
-
-            {#key currentOutputSlides}
-                {#each currentOutputSlides as item}
-                    <Textbox {item} {outputStyle} ref={{ id: "scripture" }} />
-                {/each}
-            {/key}
-
-            {#if attributionString}
-                <p class="attributionString">{attributionString.slice(0, 135)}</p>
-            {/if}
-        {/if}
-    </Zoomed>
+    {#if selectedVerses.length && previewOutputId && scripturePreviewOverride}
+        <div class="output-preview-shell">
+            <PreviewOutput outputId={previewOutputId} outOverride={scripturePreviewOverride} />
+        </div>
+    {/if}
 
     <!-- settings -->
     <div class="settings border">
@@ -249,7 +251,7 @@
         {:else}
             <!-- Template -->
             <InputRow style={templateBackground ? "" : "margin-bottom: 10px;"}>
-                <MaterialPopupButton id="scripture_drawer" label="info.template" disabled={!!styleScriptureTemplate} value={templateId} name={template?.name} popupId="select_template" icon="templates" on:change={(e) => update("template", e.detail)} allowEmpty={!isDefault} />
+                <MaterialPopupButton id="scripture_drawer" label="info.template" disabled={!!styleScriptureTemplate} value={templateId} name={template?.name} popupId="select_template" icon="templates" data={{ previewContext: "scripture" }} on:change={(e) => update("template", e.detail)} allowEmpty={!isDefault} />
                 {#if (templateId && template) || styleScriptureTemplate}
                     <MaterialButton title="titlebar.edit" icon="edit" on:click={editTemplate} />
                 {/if}
@@ -300,8 +302,11 @@
         overflow-x: hidden;
     }
 
-    div.scroll :global(.zoomed) {
-        height: initial !important;
+    .output-preview-shell {
+        flex: 0 0 auto;
+        width: 100%;
+        overflow: hidden;
+        background: #000000;
     }
 
     .settings {
@@ -315,16 +320,5 @@
         /* position: absolute; */
         width: 160%;
         inset-inline-end: 0;
-    }
-
-    .attributionString {
-        position: absolute;
-        bottom: 15px;
-        left: 50%;
-        transform: translateX(-50%);
-
-        font-size: 28px;
-        font-style: italic;
-        opacity: 0.7;
     }
 </style>

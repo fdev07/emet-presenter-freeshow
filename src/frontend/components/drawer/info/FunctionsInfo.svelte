@@ -1,8 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte"
-    import { actionHistory, activeTimers, drawerTabsData } from "../../../stores"
-    import TimerInfo from "../timers/TimerInfo.svelte"
     import OBSInfo from "./OBSInfo.svelte"
+    import { drawerTabsData, actionHistory } from "../../../stores"
 
     $: type = $drawerTabsData.functions?.activeSubTab || ""
 
@@ -29,10 +28,6 @@
             </p>
         {/if}
     </div>
-{:else if type === "timer"}
-    {#if $activeTimers.length}
-        <TimerInfo />
-    {/if}
 {:else if type === "variables"}
     <!-- VARIABLE -->
 {:else if type === "obs"}

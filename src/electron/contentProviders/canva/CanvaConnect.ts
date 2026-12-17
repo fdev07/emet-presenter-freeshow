@@ -1,3 +1,4 @@
+import { BrowserWindow } from "electron"
 import express from "express"
 import { ToMain } from "../../../types/IPC/ToMain"
 import { getContentProviderAccess, setContentProviderAccess } from "../../data/contentProviders"
@@ -9,7 +10,8 @@ import type { CanvaAuthData, CanvaScopes } from "./CanvaProvider"
 const CANVA_OAUTH_AUTHORIZE_URL = "https://www.canva.com/api/oauth/authorize"
 const CANVA_OAUTH_TOKEN_URL = "https://api.canva.com/rest/v1/oauth/token"
 export const OAUTH_PORT = 5520
-const AUTH_REDIRECT_URL = `http://127.0.0.1:${OAUTH_PORT}/auth/complete` // "https://freeshow.app/auth_redirect"
+// public URL through Cloudflare Tunnel (canva.manzanadeoro.com -> localhost:5520), Canva requires non-localhost redirects
+const AUTH_REDIRECT_URL = "https://canva.manzanadeoro.com/auth/complete" // local: `http://127.0.0.1:${OAUTH_PORT}/auth/complete`
 
 export class CanvaConnect {
     private static CANVA_ACCESS: CanvaAuthData | null = null
@@ -216,6 +218,47 @@ export class CanvaConnect {
     public static handleAuthCallback(req: express.Request, res: express.Response): void {
         this.initializeOAuthHelper()
         this.oauthHelper.handleCallback(req, res)
+    }
+
+    /**
+     * Opens a Canva login window using the shared default session.
+     * Once logged in, the output/preview webviews can load design embeds that
+     * would otherwise respond with 403 for anonymous visitors.
+     */
+    public static openSessionLogin(): Promise<{ loggedIn: boolean }> {
+        return new Promise((resolve) => {
+            // no partition set, so cookies land in the same (persistent) default session the webviews use
+            const loginWindow = new BrowserWindow({
+                width: 1100,
+                height: 750,
+                autoHideMenuBar: true,
+                webPreferences: { sandbox: true }
+            })
+
+            let loggedIn = false
+            let resolved = false
+
+            const checkUrl = (url: string) => {
+                // Canva redirects away from /login once the session is active
+                if (!loggedIn && url.includes("canva.com") && !url.includes("/login") && !url.includes("/signup")) {
+                    loggedIn = true
+                    setTimeout(() => {
+                        if (!loginWindow.isDestroyed()) loginWindow.close()
+                    }, 1500)
+                }
+            }
+
+            loginWindow.webContents.on("did-navigate", (_e, url) => checkUrl(url))
+            loginWindow.webContents.on("did-navigate-in-page", (_e, url) => checkUrl(url))
+
+            loginWindow.on("closed", () => {
+                if (resolved) return
+                resolved = true
+                resolve({ loggedIn })
+            })
+
+            loginWindow.loadURL("https://www.canva.com/login")
+        })
     }
 }
 

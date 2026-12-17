@@ -9,6 +9,7 @@ import { activeFocus, activeProject, activeShow, focusMode, outLocked, outputs, 
 import { playFolder, togglePlayingMedia } from "../../utils/shortcuts"
 import { openProjectItem } from "../show/project"
 import { clone } from "./array"
+import { canvaNavigateBackground } from "./canva"
 import { getAllActiveOutputIds, setOutput } from "./output"
 import { checkActionTrigger, getFewestOutputLines, getItemWithMostLines, playPdf, updateOut } from "./showActions"
 import { _show } from "./shows"
@@ -39,9 +40,17 @@ export class OutputHelper {
             playNext: options.playNext === true
         }
 
+        const isPrevious = triggerKey === "ArrowLeft" || triggerKey === "PageUp"
+
+        // a live Canva embed background captures the navigation keys (so presentation remotes advance its pages)
+        if (get(outputs)[outputId]?.out?.background?.type === "canva" && ["ArrowRight", "ArrowLeft", "PageDown", "PageUp", " "].includes(triggerKey)) {
+            canvaNavigateBackground(isPrevious ? -1 : 1, outputId)
+            return
+        }
+
         if (triggerKey === "Home") return this.playFirstSlide(outputId)
         if (triggerKey === "End") return this.playLastSlide(outputId)
-        if (triggerKey === "ArrowLeft" || triggerKey === "PageUp") return this.playPrevious(outputId, opts)
+        if (isPrevious) return this.playPrevious(outputId, opts)
 
         this.playNext(outputId, opts) // ArrowRight, PageDown, Space
     }

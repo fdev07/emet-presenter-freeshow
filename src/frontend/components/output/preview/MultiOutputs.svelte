@@ -9,7 +9,7 @@
     import T from "../../helpers/T.svelte"
     import { clone, keysToID, sortByName, sortObject } from "../../helpers/array"
     import { getMediaType, getExtension, getMediaLayerType, getMediaStyle } from "../../helpers/media"
-    import { defaultLayers, getOutputResolution, startStreaming, stopStreaming, setOutput } from "../../helpers/output"
+    import { defaultLayers, getOutputResolution, startStreaming, stopStreaming, setOutput, sendTimerToOutputById } from "../../helpers/output"
     import { bindSlidesToOutput, getLayoutRef } from "../../helpers/show"
     import { clearSlideOutput } from "../clear"
     import { updateOut } from "../../helpers/showActions"
@@ -34,7 +34,7 @@
             const { [outputId]: _, ...rest } = current
             linkedOutputs.set(rest)
             linkSourceId = null
-            
+
             import("../clear").then(({ clearOutput }) => clearOutput(outputId))
             return
         }
@@ -53,8 +53,8 @@
 
         // Second click → outputId becomes the CHILD of linkSourceId
         const parentId = linkSourceId
-        const childId  = outputId
-        linkSourceId   = null
+        const childId = outputId
+        linkSourceId = null
 
         // Guard: prevent cycles
         let cursor: string | undefined = parentId
@@ -100,7 +100,7 @@
                             if (a[childId]) {
                                 a[childId].out = {
                                     background: {
-                                        id: (useNativeMacCapture && parentWebContents) ? parentWebContents.id : parentWindow.id,
+                                        id: useNativeMacCapture && parentWebContents ? parentWebContents.id : parentWindow.id,
                                         type: "screen",
                                         cloneSourceId: sourceMediaId,
                                         muted: true,
@@ -135,7 +135,7 @@
             const useNativeMacCapture = isYT && navigator.userAgent.includes("Mac")
             // We use standard "screen" WebRTC type, but we'll feed it the webcontents ID later
             const expectedType = "screen"
-            
+
             // We need to re-apply if the type is wrong OR if the parent's media changed
             // We'll use childBg.cloneSourceId to track the parent's current media ID
             if (childBg?.type !== expectedType || childBg?.cloneSourceId !== parentBg.id) {
@@ -205,15 +205,15 @@
 
                 if (srcOut.background) {
                     srcOut.background.startAt = srcTime
-                    if (srcVData.muted  !== undefined) srcOut.background.muted  = srcVData.muted
+                    if (srcVData.muted !== undefined) srcOut.background.muted = srcVData.muted
                     if (srcVData.volume !== undefined) srcOut.background.volume = srcVData.volume
-                    if (srcVData.loop   !== undefined) srcOut.background.loop   = srcVData.loop
+                    if (srcVData.loop !== undefined) srcOut.background.loop = srcVData.loop
                 }
                 if (dstOut.background) {
                     dstOut.background.startAt = dstTime
-                    if (dstVData.muted  !== undefined) dstOut.background.muted  = dstVData.muted
+                    if (dstVData.muted !== undefined) dstOut.background.muted = dstVData.muted
                     if (dstVData.volume !== undefined) dstOut.background.volume = dstVData.volume
-                    if (dstVData.loop   !== undefined) dstOut.background.loop   = dstVData.loop
+                    if (dstVData.loop !== undefined) dstOut.background.loop = dstVData.loop
                 }
 
                 if (a[srcId]) a[srcId].out = dstOut
@@ -232,7 +232,6 @@
     // Removed: we now use WebRTC screen capture, so IPC propagation is not needed.
     // hide from preview if omre than one output is "enabled", and no non hidden output is "active"
     $: if (outs.length > 1 && !keysToID($outputs).filter((a) => outs.find(({ id }) => a.id === id) && !a.active && !a.hideFromPreview).length) outs = outs.filter((a) => !a.hideFromPreview)
-
 
     let fullscreen = false
     let fullscreenId = ""
@@ -315,7 +314,7 @@
     $: isScriptureOutput = slideId === "temp" || _show(slideId).get("reference")?.type === "scripture"
 
     // drag-and-drop: bind slide to output
-    const SLIDE_DROP_IDS = new Set(["slide", "media", "player", "show"])
+    const SLIDE_DROP_IDS = new Set(["slide", "media", "player", "show", "global_timer"])
     let dragOverOutputId: string | null = null
     function isDroppable(outputId: string) {
         return !$outputs[outputId]?.stageOutput && $linkedOutputs[outputId] === undefined
@@ -358,6 +357,10 @@
             if (!videoRid) return
             clearSlideOutput(outputId)
             setOutput("background", { id: videoRid, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true }, false, outputId)
+        } else if ($selected.id === "global_timer") {
+            const timerRef = $selected.data[0]
+            if (!timerRef?.id) return
+            sendTimerToOutputById(timerRef.id, { outputId })
         } else if ($selected.id === "slide") {
             const slideItem = $selected.data[0]
             if (!slideItem) return
@@ -401,16 +404,18 @@
             } else if (showType === "overlay") {
                 setOutput("overlays", showId, false, outputId, true)
             } else if (showType === "pdf") {
-                import("pdfjs-dist").then(async ({ getDocument, GlobalWorkerOptions }) => {
-                    GlobalWorkerOptions.workerSrc = "./assets/pdf.worker.min.mjs"
-                    const loadingTask = getDocument(encodeFilePath(showId))
-                    const pdfDoc = await loadingTask.promise
-                    const pages = pdfDoc.numPages
-                    loadingTask.destroy()
-                    setOutput("slide", { type: "pdf", id: showId, page: 0, pages, name: showItem.name }, false, outputId)
-                }).catch(() => {
-                    setOutput("slide", { type: "pdf", id: showId, page: 0, pages: 1, name: showItem.name }, false, outputId)
-                })
+                import("pdfjs-dist")
+                    .then(async ({ getDocument, GlobalWorkerOptions }) => {
+                        GlobalWorkerOptions.workerSrc = "./assets/pdf.worker.min.mjs"
+                        const loadingTask = getDocument(encodeFilePath(showId))
+                        const pdfDoc = await loadingTask.promise
+                        const pages = pdfDoc.numPages
+                        loadingTask.destroy()
+                        setOutput("slide", { type: "pdf", id: showId, page: 0, pages, name: showItem.name }, false, outputId)
+                    })
+                    .catch(() => {
+                        setOutput("slide", { type: "pdf", id: showId, page: 0, pages: 1, name: showItem.name }, false, outputId)
+                    })
             } else if (showType === "audio") {
                 import("../../../audio/audioPlayer").then(({ AudioPlayer }) => {
                     AudioPlayer.start(showId, { name: showItem.name })
@@ -464,16 +469,10 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
             {#if !output.stageOutput && outs.length > 1 && !fullscreen}
                 <div class="action-btns">
                     <!-- SWAP BUTTON -->
-                    <button
-                        class="action-btn swap-btn"
-                        class:swap-active={swapSourceId === output.id}
-                        class:swap-pending={swapSourceId !== null && swapSourceId !== output.id}
-                        title={swapSourceId === output.id ? "Clic en otro output para intercambiar" : swapSourceId !== null ? "Intercambiar con este output" : "Intercambiar contenido de outputs"}
-                        on:click|stopPropagation={() => handleSwapClick(output.id)}
-                    >
+                    <button class="action-btn swap-btn" class:swap-active={swapSourceId === output.id} class:swap-pending={swapSourceId !== null && swapSourceId !== output.id} title={swapSourceId === output.id ? "Clic en otro output para intercambiar" : swapSourceId !== null ? "Intercambiar con este output" : "Intercambiar contenido de outputs"} on:click|stopPropagation={() => handleSwapClick(output.id)}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 16V4m0 0L3 8m4-4l4 4"/>
-                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
+                            <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
                         </svg>
                     </button>
 
@@ -486,28 +485,20 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
                         class:link-parent={linkSourceId === output.id}
                         class:link-child={$linkedOutputs[output.id] !== undefined}
                         class:link-pending={linkSourceId !== null && linkSourceId !== output.id && !$linkedOutputs[output.id]}
-                        title={
-                            $linkedOutputs[output.id]
-                                ? `Clonar activo (padre: ${$outputs[$linkedOutputs[output.id]]?.name || $linkedOutputs[output.id]}). Clic para desconectar`
-                                : linkSourceId === output.id
-                                ? "Clic en otro output para hacerlo clon de este"
-                                : linkSourceId !== null
-                                ? "Convertir este output en clon del padre seleccionado"
-                                : "Clonar (mirror): convierte otro output en clon de este"
-                        }
+                        title={$linkedOutputs[output.id] ? `Clonar activo (padre: ${$outputs[$linkedOutputs[output.id]]?.name || $linkedOutputs[output.id]}). Clic para desconectar` : linkSourceId === output.id ? "Clic en otro output para hacerlo clon de este" : linkSourceId !== null ? "Convertir este output en clon del padre seleccionado" : "Clonar (mirror): convierte otro output en clon de este"}
                         on:click|stopPropagation={() => handleLinkClick(output.id)}
                     >
                         <!-- Chain-link icon -->
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             {#if $linkedOutputs[output.id] !== undefined}
                                 <!-- linked child: show broken link to indicate "click to unlink" -->
-                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                                <line x1="4" y1="20" x2="20" y2="4"/>
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                                <line x1="4" y1="20" x2="20" y2="4" />
                             {:else}
                                 <!-- unlinked: show full chain link -->
-                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                             {/if}
                         </svg>
                     </button>
@@ -666,8 +657,12 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 
         color: rgba(255, 255, 255, 0.65);
-        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease,
-                    box-shadow 0.2s ease, transform 0.15s ease;
+        transition:
+            background 0.2s ease,
+            color 0.2s ease,
+            border-color 0.2s ease,
+            box-shadow 0.2s ease,
+            transform 0.15s ease;
     }
     .action-btn:hover {
         background: rgba(255, 255, 255, 0.15);
@@ -681,7 +676,9 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         background: rgba(0, 200, 255, 0.18);
         border-color: rgba(0, 200, 255, 0.7);
         color: rgb(0, 220, 255);
-        box-shadow: 0 0 10px rgba(0, 200, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        box-shadow:
+            0 0 10px rgba(0, 200, 255, 0.5),
+            0 2px 8px rgba(0, 0, 0, 0.4);
         animation: swapPulse 1.2s ease-in-out infinite;
     }
     /* Pending = the other output that can be clicked to complete swap → glowing amber */
@@ -689,15 +686,26 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         background: rgba(255, 180, 0, 0.18);
         border-color: rgba(255, 180, 0, 0.6);
         color: rgb(255, 200, 40);
-        box-shadow: 0 0 8px rgba(255, 180, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.4);
+        box-shadow:
+            0 0 8px rgba(255, 180, 0, 0.4),
+            0 2px 8px rgba(0, 0, 0, 0.4);
     }
     .swap-btn.swap-pending:hover {
         background: rgba(255, 180, 0, 0.3);
         transform: scale(1.1);
     }
     @keyframes swapPulse {
-        0%, 100% { box-shadow: 0 0 10px rgba(0, 200, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4); }
-        50%       { box-shadow: 0 0 18px rgba(0, 200, 255, 0.9), 0 2px 8px rgba(0, 0, 0, 0.4); }
+        0%,
+        100% {
+            box-shadow:
+                0 0 10px rgba(0, 200, 255, 0.5),
+                0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+        50% {
+            box-shadow:
+                0 0 18px rgba(0, 200, 255, 0.9),
+                0 2px 8px rgba(0, 0, 0, 0.4);
+        }
     }
 
     /* ── LINK BUTTON STATES ─────────────────────────────────────── */
@@ -706,7 +714,9 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         background: rgba(0, 230, 160, 0.18);
         border-color: rgba(0, 230, 160, 0.7);
         color: rgb(0, 240, 170);
-        box-shadow: 0 0 10px rgba(0, 230, 160, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        box-shadow:
+            0 0 10px rgba(0, 230, 160, 0.5),
+            0 2px 8px rgba(0, 0, 0, 0.4);
         animation: linkPulse 1.2s ease-in-out infinite;
     }
     /* This output is already a CHILD (mirroring someone) → solid purple glow */
@@ -714,7 +724,9 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         background: rgba(180, 100, 255, 0.25);
         border-color: rgba(180, 100, 255, 0.8);
         color: rgb(200, 140, 255);
-        box-shadow: 0 0 10px rgba(180, 100, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+        box-shadow:
+            0 0 10px rgba(180, 100, 255, 0.5),
+            0 2px 8px rgba(0, 0, 0, 0.4);
         opacity: 1 !important;
     }
     .link-btn.link-child:hover {
@@ -725,15 +737,26 @@ aria-label={fullscreen ? "Exit fullscreen preview" : "Toggle fullscreen preview"
         background: rgba(255, 180, 0, 0.18);
         border-color: rgba(255, 180, 0, 0.6);
         color: rgb(255, 200, 40);
-        box-shadow: 0 0 8px rgba(255, 180, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.4);
+        box-shadow:
+            0 0 8px rgba(255, 180, 0, 0.4),
+            0 2px 8px rgba(0, 0, 0, 0.4);
     }
     .link-btn.link-pending:hover {
         background: rgba(255, 180, 0, 0.3);
         transform: scale(1.1);
     }
     @keyframes linkPulse {
-        0%, 100% { box-shadow: 0 0 10px rgba(0, 230, 160, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4); }
-        50%       { box-shadow: 0 0 18px rgba(0, 230, 160, 0.9), 0 2px 8px rgba(0, 0, 0, 0.4); }
+        0%,
+        100% {
+            box-shadow:
+                0 0 10px rgba(0, 230, 160, 0.5),
+                0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+        50% {
+            box-shadow:
+                0 0 18px rgba(0, 230, 160, 0.9),
+                0 2px 8px rgba(0, 0, 0, 0.4);
+        }
     }
 
     .outputPreview.drop-target::after {

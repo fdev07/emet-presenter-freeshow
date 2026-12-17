@@ -1,8 +1,9 @@
 <script lang="ts">
+    import type { OutData } from "../../../../types/Output"
     import { livePrepare, outputs, styles } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     //import { currentWindow, outputs, styles } from "../../../stores"
-    import { getResolution } from "../../helpers/output"
+    import { getOutputResolution, getResolution } from "../../helpers/output"
     import { getStyleResolution } from "../../slide/getStyleResolution"
     import StageLayout from "../../stage/StageLayout.svelte"
     import Output from "../Output.svelte"
@@ -12,8 +13,10 @@
     export let disabled = false
     export let outputId = ""
     export let style = ""
+    export let outOverride: OutData | null = null
 
-    $: resolution = getResolution(null, [$outputs, $styles], false, outputId)
+    $: canvasResolution = getResolution(null, [$outputs, $styles], false, outputId)
+    $: frameResolution = getOutputResolution(outputId, $outputs)
     let width = 0
     let height = 0
 
@@ -21,11 +24,11 @@
 </script>
 
 <!-- class:fullscreen={fullscreen && !stageOutput} -->
-<div class="center previewOutput" id={outputId} class:disabled style={style + ("; aspect-ratio: " + resolution.width + "/" + resolution.height + ";")} bind:offsetWidth={width} bind:offsetHeight={height}>
+<div class="center previewOutput" id={outputId} class:disabled style={style + ("; aspect-ratio: " + frameResolution.width + "/" + frameResolution.height + ";")} bind:offsetWidth={width} bind:offsetHeight={height}>
     {#if stageOutput}
         <StageLayout {outputId} stageId={stageOutput} preview={!disableTransitions} edit={false} />
     {:else}
-        <Output {outputId} style={getStyleResolution(resolution, fullscreen ? width : resolution.width, fullscreen ? height : resolution.height, "fit")} mirror preview={!disableTransitions} />
+        <Output {outputId} {outOverride} style={getStyleResolution(canvasResolution, width || frameResolution.width, height || frameResolution.height, "fit")} mirror preview {disableTransitions} />
     {/if}
 
     {#if !fullscreen && $livePrepare[outputId]}

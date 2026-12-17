@@ -43,6 +43,8 @@ function createServers() {
             // app.get('/show/:showId/:slideId', handleShowSlideHtmlRequest);
             // Serve media files
             // app.get('/media/:token', handleMediaRequest);
+            app.get('/timer', (_req, res: Response) => res.sendFile(join(__dirname, "stagetimer", "index.html")))
+            app.use('/timer', express.static(join(__dirname, "stagetimer")))
         }
 
         // The join import from 'path' is still needed for this part

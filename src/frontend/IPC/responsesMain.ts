@@ -133,7 +133,7 @@ export const mainResponses: MainResponses = {
     [Main.EVENTS]: (a) => events.set(a),
     [Main.MEDIA]: (a) => media.set(a),
     [Main.THEMES]: (a) => {
-        themes.set(Object.keys(a).length ? a : clone(defaultThemes))
+        themes.set({ ...clone(defaultThemes), ...(Object.keys(a).length ? a : {}) })
 
         // update if themes are loaded after settings
         if (get(theme) !== "default") updateThemeValues(get(themes)[get(theme)])
@@ -491,6 +491,11 @@ export const mainResponses: MainResponses = {
                 // convert to images directly - drag and drop to keep as PDF
                 ;(mainData as string[]).forEach((path) => sendMain(Main.PDF_TO_IMAGE, { filePath: path }))
                 // addToProject("pdf", mainData as string[])
+            },
+            pdf_project: () => {
+                addToProject("pdf", mainData as string[])
+                activePopup.set(null)
+                newToast("actions.imported")
             },
             powerkey: () => addToProject("ppt", mainData as string[])
         }

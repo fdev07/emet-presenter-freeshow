@@ -61,8 +61,8 @@
     ]
 
     const powerpoint_options = [
-        { name: "info.slides", description: "Imperfect formatting.", icon: "txt", click: pptText },
-        { name: "PDF", description: "Requires LibreOffice installed.", icon: "pdf", click: libreOfficeConvert },
+        { name: "actions.powerpoint_pdf", description: "actions.powerpoint_pdf_tip", icon: "pdf", click: highQualityPowerPointImport },
+        { name: "actions.powerpoint_editable", description: "actions.powerpoint_editable_tip", icon: "txt", click: pptText },
         { name: "PDF (Online)", description: "Requires network connection, and manual steps.", icon: "pdf", click: onlineConvert },
         { name: "Controller (Deprecated)", description: "Requires PowerPoint/Keynote installed. Useful for live streams, but buggy.", icon: "powerkey", click: pptController }
     ]
@@ -71,8 +71,8 @@
         sendMain(Main.IMPORT, { channel: "powerpoint", format: { name: "PowerPoint", extensions: ["ppt", "pptx"] } })
         activePopup.set(null)
     }
-    function libreOfficeConvert() {
-        sendMain(Main.LIBREOFFICE_CONVERT, { type: "powerpoint" })
+    function highQualityPowerPointImport() {
+        sendMain(Main.LIBREOFFICE_CONVERT, { type: "powerpoint", importMode: "pdf" })
     }
     function onlineConvert() {
         sendMain(Main.URL, "https://www.ilovepdf.com/powerpoint_to_pdf")
@@ -174,7 +174,7 @@
                     style="justify-content: start;flex: 1;min-height: 50px;font-weight: normal;"
                     on:click={() => {
                         if (format.id === "powerpoint") {
-                            pptText()
+                            openedPage = "powerpoint"
                             return
                         }
 
@@ -279,8 +279,7 @@
                     style="justify-content: start;flex: 1;min-height: 50px;font-weight: normal;"
                     on:click={() => {
                         if (format.id === "powerpoint") {
-                            // openedPage = "powerpoint"
-                            pptText()
+                            openedPage = "powerpoint"
                             return
                         }
 
@@ -291,19 +290,6 @@
                     <img style="height: 60px;width: 70px;" src="./import-logos/{format.id}.webp" alt="{format.id}-logo" draggable={false} />
                     <p>{format.name}</p>
                 </MaterialButton>
-
-                {#if format.id === "powerpoint"}
-                    <MaterialButton
-                        variant="outlined"
-                        style="padding: 6px;"
-                        on:click={() => {
-                            openedPage = "powerpoint"
-                        }}
-                        title="create_show.more_options"
-                    >
-                        <Icon id="next" style="opacity: 0.6;" size={1.8} white />
-                    </MaterialButton>
-                {/if}
             </InputRow>
         {/each}
     </div>

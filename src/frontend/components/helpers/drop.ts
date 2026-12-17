@@ -11,26 +11,28 @@ import { addToPos } from "./mover"
 import { deselect } from "./select"
 import { getFileName } from "./media"
 
-export type DropAreas = "all_slides" | "slides" | "slide" | "edit" | "shows" | "project" | "projects" | "overlays" | "templates" | "navigation" | "audio_playlist"
+export type DropAreas = "all_slides" | "slides" | "slide" | "edit" | "shows" | "project" | "projects" | "overlays" | "templates" | "navigation" | "audio_playlist" | "timers"
 
 const areas = {
     all_slides: ["template"],
     slides: ["media", "audio", "audio_effect", "overlay", "sound", "effect", "screen", "ndi", "camera", "microphone", "scripture", "category_audio", "audio_stream", "metronome", "show", "global_timer", "variable", "midi", "action"], // group
     // slide: ["overlay", "sound", "camera"], // "media",
     // projects: ["folder"],
-    project: ["show_drawer", "media", "audio", "audio_effect", "overlay", "player", "scripture", "effect", "screen", "ndi", "camera"],
+    project: ["show_drawer", "media", "audio", "audio_effect", "overlay", "player", "web", "scripture", "effect", "screen", "ndi", "camera"],
     overlays: ["slide"],
     templates: ["slide"],
+    timers: ["global_timer"],
     edit: ["media", "global_timer", "variable"]
     // media_drawer: ["file"],
 }
 const areaChildren = {
     projects: ["folder", "project"],
-    project: ["show", "media", "audio", "audio_effect", "show_drawer", "player", "action"],
+    project: ["show", "media", "audio", "audio_effect", "show_drawer", "player", "web", "action"],
     slides: ["slide", "group", "global_group", "effect", "screen", "ndi", "camera", "microphone", "media", "audio", "audio_effect", "show"],
     all_slides: [],
     navigation: ["show", "show_drawer", "media", "audio", "audio_effect", "overlay", "template"],
-    audio_playlist: ["audio"]
+    audio_playlist: ["audio"],
+    timers: ["global_timer"]
 }
 
 export function validateDrop(id: string, selectedId: SelectIds | null, children = false): boolean {
@@ -45,7 +47,7 @@ export async function ondrop(e: any, id: string) {
     let elem: HTMLElement | null = null
     if (e !== null) {
         // if (id === "project" || sel.id === "slide" || sel.id === "group" || sel.id === "global_group" || sel.id === "media") elem = e.target.closest(".selectElem")
-        if (id === "project" || id === "projects" || id === "slides" || id === "all_slides" || id === "navigation" || id === "templates" || id === "audio_playlist") elem = e.target.closest(".selectElem")
+        if (id === "project" || id === "projects" || id === "slides" || id === "all_slides" || id === "navigation" || id === "templates" || id === "audio_playlist" || id === "timers") elem = e.target.closest(".selectElem")
         else if (id === "slide") elem = e.target.querySelector(".selectElem")
     }
 

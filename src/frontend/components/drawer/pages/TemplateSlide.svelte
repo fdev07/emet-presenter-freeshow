@@ -9,6 +9,8 @@
     import { getStyleResolution } from "../../slide/getStyleResolution"
     import Snaplines from "../../system/Snaplines.svelte"
     import MediaLoader from "../media/MediaLoader.svelte"
+    import CustomTemplateItem from "../../slide/views/CustomTemplateItem.svelte"
+    import { buildNativeTemplateCodeItem, getNativeTemplateSampleValues } from "../../edit/scripts/nativeTemplateCode"
 
     export let templateId: string
     export let template: Template
@@ -18,6 +20,7 @@
     export let zoom = 1
     export let ratio = 1
     export let preview = false
+    export let previewContext = ""
 
     export let edit = false
     let lines: [string, number][] = []
@@ -65,6 +68,10 @@
     $: checkered = (!preview || template.items?.length > 0) && !template.settings?.backgroundColor && !thumbnailPath
 
     $: mode = template?.settings?.mode || "default"
+    $: codeSample = template ? getNativeTemplateSampleValues(template, previewContext) : null
+    $: builtCodeItem = template && codeSample ? buildNativeTemplateCodeItem(template, codeSample.values, template.items || [], codeSample.values.context) : null
+    // list thumbnails: let the JS paint its first frames, then stop its animations
+    $: codeItem = builtCodeItem && preview && !edit ? { ...builtCodeItem, customTemplate: { ...builtCodeItem.customTemplate!, freezeAfter: 2000 } } : builtCodeItem
 </script>
 
 <!-- background={transparentOutput && template.items?.length ? "transparent" : backgroundColor}
@@ -75,6 +82,12 @@ checkered={template.items?.length > 0 && transparentOutput} -->
     {#if thumbnailPath}
         <div class="background" style="zoom: {1 / ratio};opacity: 0.5;height: 100%;width: 100%;">
             <MediaLoader path={mediaPath} {thumbnailPath} />
+        </div>
+    {/if}
+
+    {#if codeItem}
+        <div class="code-layer">
+            <CustomTemplateItem item={codeItem} />
         </div>
     {/if}
 
@@ -100,3 +113,13 @@ checkered={template.items?.length > 0 && transparentOutput} -->
         </div>
     {/if}
 </Zoomed>
+
+<style>
+    .code-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+</style>

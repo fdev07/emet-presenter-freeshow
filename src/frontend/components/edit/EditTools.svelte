@@ -23,6 +23,7 @@
     import SlideFilters from "./tools/SlideFilters.svelte"
     import SlideStyle from "./tools/SlideStyle.svelte"
     import TemplateStyle from "./tools/TemplateStyle.svelte"
+    import TemplateCode from "./tools/TemplateCode.svelte"
     import { itemBoxes } from "./values/boxes"
 
     let tabs: TabsObj = {
@@ -30,6 +31,7 @@
         item: { name: "tools.item", icon: "item" },
         items: { name: "tools.items", icon: "items" },
         slide: { name: "tools.slide", icon: "options", overflow: true },
+        code: { name: "formats.template_code", icon: "code", overflow: true },
         filters: { name: "edit.filters", icon: "filter", overflow: true }
     }
     let active: string = Object.keys(tabs)[0]
@@ -42,6 +44,9 @@
     // is not template or overlay
     $: isShow = !activeId
     $: tabs.filters.remove = !isShow // TODO: set filters in template / overlay ? ( && $activeEdit.type !== "template")
+    // code layer: available on templates and on shows (edits the show's assigned template)
+    $: tabs.code.remove = $activeEdit.type !== "template" && !isShow
+    $: if (tabs.code.remove && active === "code") active = item ? "text" : "items"
     $: tabs.slide.remove = (!isShow && $activeEdit.type !== "template") || templateTextMode
     $: if ((tabs.slide.remove && active === "slide") || (tabs.filters.remove && active === "filters")) active = item ? "text" : "items"
 
@@ -451,9 +456,13 @@
                     <SlideStyle />
                 {/if}
             </div>
+        {:else if active === "code"}
+            <div class="content">
+                <TemplateCode />
+            </div>
         {/if}
 
-        {#if active !== "items"}
+        {#if active !== "items" && active !== "code"}
             <FloatingInputs>
                 {#if copiedStyleDifferent}
                     <MaterialButton icon="paste" title="actions.paste" on:click={() => pasteStyle()}>
